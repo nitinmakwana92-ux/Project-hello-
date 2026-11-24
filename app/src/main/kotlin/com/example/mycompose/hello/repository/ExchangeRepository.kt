@@ -835,8 +835,6 @@ suspend fun tenantSyncTradeAmount(ctx: Context, amountUsd: Double): Boolean =
         val body = org.json.JSONObject()
             .put("exchange", "delta")
             .put("symbol", "BTCUSD")
-            .put("enabled", !tenantBotOffPending(ctx))
-            .put("execution_enabled", !tenantBotOffPending(ctx))
             .put("trade_quote", amountUsd)
             .put("max_exposure_quote", amountUsd)
             .put("balance_reserve_pct", 0.0)
@@ -1111,7 +1109,8 @@ private suspend fun tenantReadBalance(
          * Existing dashboard requires one display amount, so select one
          * actual fiat/stable holding without summing unrelated currencies.
          */
-        val display = listOf("USD","USDT","USDC","INR")
+        val prefList = if (exchange in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")) listOf("INR","USDT","USD","USDC") else listOf("USD","USDT","USDC","INR")
+        val display = prefList
             .firstNotNullOfOrNull { wanted ->
                 holdings.firstOrNull {
                     it.first.equals(wanted, ignoreCase = true)
@@ -2336,8 +2335,7 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
  "\n💰 LIVE ${snapshot.total} ${snapshot.currency} •"+
  "${snapshot.holdings.size} holdings"
                                 } else {
-                                    result = r + saveText +
- "\n⚠️ VPS account verified, but tenant balance is currently unavailable"
+                                    result = r + saveText
                                 }
                             } else {
                                 saveExchangeCredentialsLocal(
@@ -2347,10 +2345,11 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                                 val staged = stageExchangeCredentialsLocal(
                                     ctx, sel, apiKey.trim(), secretKey.trim(), passphrase.trim()
                                 )
-                                result = r + if (staged)
- "\n💾 Pending credentials saved on this device only • NOT connected or verified. Owner monitoring is separate."
-                                else
- "\n⚠️ Credentials not saved; existing verified keys unchanged."
+                                if (sel.name.equals("CoinDCX", ignoreCase = true)) {
+                                    viewModel.saveApiKeys(apiKey.trim(), secretKey.trim())
+                                }
+                                connected = false
+                                result = "🔒 Customer VPS Login required — Login to VPS first so ${sel.name} connects with VPS verified + auto reconnect enabled"
                             }
                             phase ="done"
                         }
@@ -2416,8 +2415,6 @@ suspend fun tenantToggleEmergencyApiKey(
 
         if (!enable) {
             prefs.edit().putBoolean(key, false).commit()
-            tenantMarkBotOffPending(ctx)
-            tenantHttp(path = "/v1/bot/disable-all", method = "POST", jsonBody = "{}", session = session)
             val body = org.json.JSONObject().put("exchange", exId).toString()
             val r = tenantHttp(path = "/v1/trading/accounts/disconnect", method = "POST", jsonBody = body, session = session)
             if (r.code in 200..299) {
@@ -2569,7 +2566,7 @@ fun ExchangeDetailPanel(
             Spacer(Modifier.height(8.dp))
             Text(
  "Status guide: Saved on device ≠ VPS connected ≠ API verified."+
- "Connected via VPS session.",
+ "Owner mode is read-only; connection requires an authorized customer session.",
                 color = Color(0xFFFFB300), fontSize = 10.sp
             )
             Button(

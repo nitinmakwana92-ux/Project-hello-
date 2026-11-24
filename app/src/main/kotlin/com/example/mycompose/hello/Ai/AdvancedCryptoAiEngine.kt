@@ -33,7 +33,7 @@ object AdvancedCryptoAiEngine {
         val newsLookbackHours: Int = 24,
         val minConfidenceForTrade: Double = 78.0,
         val llmEnabled: Boolean = false,
-        val llmBaseUrl: String = "http://127.0.0.1:8080/v1",
+        val llmBaseUrl: String = "https://nitinalgo.com",
         val llmModel: String = "Qwen3-4B-Instruct-2507",
         val connectTimeoutMs: Int = 8_000,
         val readTimeoutMs: Int = 15_000

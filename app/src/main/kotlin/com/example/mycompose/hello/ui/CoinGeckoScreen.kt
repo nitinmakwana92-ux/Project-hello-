@@ -1928,7 +1928,7 @@ fun SparklineChart(
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(36.dp)
     ) {
 
         val width =
@@ -2037,11 +2037,23 @@ fun TrendTile(
     val color =
         if (up) UP else DN
 
+    val liveSeries = remember(coin.id, coin.sparkline, coin.currentPrice, coin.priceChange24h) {
+        if (coin.sparkline.size >= 2) {
+            coin.sparkline
+        } else {
+            val cur = if (coin.currentPrice > 0.0) coin.currentPrice else 1.0
+            val prev = cur / (1.0 + (coin.priceChange24h / 100.0)).coerceAtLeast(0.05)
+            val mid1 = prev + (cur - prev) * 0.35
+            val mid2 = prev + (cur - prev) * 0.72
+            listOf(prev, mid1, mid2, cur)
+        }
+    }
+
     Card(
         modifier =
             Modifier
-                .width(170.dp)
-                .height(96.dp)
+                .width(176.dp)
+                .height(122.dp)
                 .border(
                     width = 1.dp,
                     color = Color(0xFF3A414D),
@@ -2058,7 +2070,7 @@ fun TrendTile(
         Column(
             modifier =
                 Modifier
-                    .padding(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .fillMaxSize()
         ) {
 
@@ -2070,48 +2082,46 @@ fun TrendTile(
             ) {
 
                 Text(
-                    text =
-                        coin.symbol + "USD",
-                    fontWeight =
-                        FontWeight.Bold,
-                    fontSize = 13.sp,
-                    modifier =
-                        Modifier.weight(1f)
+                    text = coin.symbol.uppercase(Locale.US) + "USD",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
-                Text(
-                    if (up) "▲ " else "▼ ",
-                    color = color,
-                    fontSize = 10.sp
-                )
+                Spacer(Modifier.width(4.dp))
 
                 Text(
-                    "${if (up) "+" else ""}" +
-                        "${pct(coin.priceChange24h)}%",
+                    "${if (up) "▲ " else "▼ "}${if (up) "+" else ""}${pct(coin.priceChange24h)}%",
                     color = color,
                     fontSize = 11.sp,
-                    fontWeight =
-                        FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
+            Spacer(Modifier.height(3.dp))
+
             Text(
-                formatPrice(
-                    coin.currentPrice
-                ),
-                fontWeight =
-                    FontWeight.Bold,
-                fontSize = 16.sp
+                formatPrice(coin.currentPrice),
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
 
-            Spacer(
-                Modifier.weight(1f)
-            )
+            Spacer(Modifier.height(4.dp))
 
-            SparklineChart(
-                coin.sparkline,
-                up
-            )
+            Box(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                SparklineChart(
+                    liveSeries,
+                    up
+                )
+            }
         }
     }
 }
@@ -2735,16 +2745,38 @@ fun AccountCard(
                             Modifier.height(4.dp)
                         )
 
+                        val accVm: com.example.mycompose.hello.viewmodel.TradingViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+                        val accPositions by accVm.liveDeltaPositions.collectAsState()
+                        val vmAutoEx by accVm.autoTradingExchange.collectAsState()
+                        val vmConnEx by accVm.connectedExchange.collectAsState()
+                        val rawPickedEx = connectedExchange.ifBlank { vmAutoEx }.ifBlank { vmConnEx }.trim().lowercase(Locale.US).replace(" ", "")
+                        val normConnEx = when (rawPickedEx) {
+                            "deltadia", "deltaindia" -> "delta"
+                            else -> rawPickedEx
+                        }
+                        val scopedAccPositions = accPositions.filter { p ->
+                            val pe = when (p.exchange.trim().lowercase(Locale.US).replace(" ", "")) {
+                                "deltadia", "deltaindia" -> "delta"
+                                else -> p.exchange.trim().lowercase(Locale.US).replace(" ", "")
+                            }
+                            pe.isNotEmpty() && pe == normConnEx
+                        }
+                        val scopedUpl = scopedAccPositions.sumOf { it.unrealizedPnl }
+                        val isAccInr = normConnEx in setOf("coindcx", "wazirx", "giottus", "zebpay", "coinswitch", "bitbns", "buyucoin", "mudrex", "unocoin")
+                        val uplUsdVal = if (isAccInr) (scopedUpl / 85.5) else scopedUpl
+                        val uplInrVal = if (isAccInr) scopedUpl else (scopedUpl * 85.5)
                         Text(
                             if (hidden) "• • • •" else String.format(
                                 Locale.US,
                                 "₹%,.2f  $%,.2f",
-                                liveUplUsd * 83.0,
-                                liveUplUsd
+                                uplInrVal,
+                                uplUsdVal
                             ),
-                            fontWeight =
-                                FontWeight.Bold,
-                            fontSize = 12.sp
+                            color = if (scopedUpl >= 0.0) UP else DN,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -2774,10 +2806,25 @@ fun AccountCard(
                             Modifier.height(4.dp)
                         )
 
+                        val cntVm: com.example.mycompose.hello.viewmodel.TradingViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+                        val cntPositions by cntVm.liveDeltaPositions.collectAsState()
+                        val cntAutoEx by cntVm.autoTradingExchange.collectAsState()
+                        val cntConnEx by cntVm.connectedExchange.collectAsState()
+                        val rawCntEx = connectedExchange.ifBlank { cntAutoEx }.ifBlank { cntConnEx }.trim().lowercase(Locale.US).replace(" ", "")
+                        val normCntEx = when (rawCntEx) {
+                            "deltadia", "deltaindia" -> "delta"
+                            else -> rawCntEx
+                        }
+                        val scopedCnt = cntPositions.count { p ->
+                            val pe = when (p.exchange.trim().lowercase(Locale.US).replace(" ", "")) {
+                                "deltadia", "deltaindia" -> "delta"
+                                else -> p.exchange.trim().lowercase(Locale.US).replace(" ", "")
+                            }
+                            pe.isNotEmpty() && pe == normCntEx
+                        }
                         Text(
-                            "$livePositionCount / $liveOrderCount",
-                            fontWeight =
-                                FontWeight.Bold,
+                            "$scopedCnt / $liveOrderCount",
+                            fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                     }
@@ -3809,8 +3856,6 @@ fun CoinGeckoMarketScreen(
         }
     }
 
-        }
-
 
         // ============================================================
         // ============================================================
@@ -4005,22 +4050,18 @@ fun CoinGeckoMarketScreen(
                             coinZeroOffsetPx
                         )
                     } else {
-                        Triple(
-                            0f,
-                            CoinScrollThumbSettings
-                                .minThumbFraction,
-                            0f
-                        )
+                        null
                     }
                 }
             }
 
-            BoxWithConstraints(
+            val activeThumb = scrollThumbData
+            if (activeThumb != null) BoxWithConstraints(
                 modifier = Modifier.fillMaxSize()
             ) {
-                val progress = scrollThumbData.first
-                val thumbFraction = scrollThumbData.second
-                val coinZeroOffsetPx = scrollThumbData.third
+                val progress = activeThumb.first
+                val thumbFraction = activeThumb.second
+                val coinZeroOffsetPx = activeThumb.third
 
                 val density = LocalDensity.current
 
@@ -4034,6 +4075,7 @@ fun CoinGeckoMarketScreen(
                         coinZeroOffsetPx.toDp()
                     }
 
+                val minHeaderSafeTop = if (coinListState.firstVisibleItemIndex == 0) 64.dp else 8.dp
                 val trackStart =
                     (
                         coinZeroOffsetDp +
@@ -4041,7 +4083,7 @@ fun CoinGeckoMarketScreen(
                                 .coinListStartOffsetDp.dp
                     )
                         .coerceIn(
-                            0.dp,
+                            minHeaderSafeTop,
                             maxHeight
                         )
 
@@ -4141,7 +4183,7 @@ fun CoinGeckoMarketScreen(
                                             ) {
                                                 val newProgress =
                                                     (
-                                                        scrollThumbData
+                                                        activeThumb
                                                             .first +
                                                             (
                                                                 delta *
@@ -4209,6 +4251,7 @@ fun CoinGeckoMarketScreen(
                 }
             }
         }
+    }
 
     chartCoin?.let { coin ->
         val context = LocalContext.current
