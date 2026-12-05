@@ -3639,6 +3639,9 @@ class TradingViewModel(
                     put("enabled", enabled); put("execution_enabled", enabled)
                     put("trade_quote", amt); put("take_profit_pct", tp)
                     put("sell_profit_target_pct", tp)
+                    put("require_orderflow_confirmation", true)
+                    put("min_buyer_dominance_pct", 62.0)
+                    put("min_seller_dominance_pct", 62.0)
                 }.toString()
                 val conn = (java.net.URL("https", "api.nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
                     requestMethod = "POST"; connectTimeout = 8000; readTimeout = 8000; doOutput = true
@@ -6309,11 +6312,24 @@ private suspend fun processTradingPipeline(sourceMarket:CryptoPrice, allowNewEnt
         positionPnlPct = adaptivePnl
     )
     if (!adaptiveOpen) {
+        val rawFlow = deltaSnapshot?.let { liveFlowFromSnapshot(it) }
+        val totalBuyForce = (rawFlow?.buyerVolume ?: 0.0) + (rawFlow?.bidBookVolume ?: 0.0)
+        val totalSellForce = (rawFlow?.sellerVolume ?: 0.0) + (rawFlow?.askBookVolume ?: 0.0)
+        val totalForce = totalBuyForce + totalSellForce
+        val buyerPct = if (totalForce > 0.0) (totalBuyForce / totalForce) * 100.0 else 0.0
+        val sellerPct = if (totalForce > 0.0) (totalSellForce / totalForce) * 100.0 else 0.0
+        val hasRealFlow = rawFlow != null && totalForce > 0.0
         when (adaptive.action) {
-            ProfessionalAdaptiveStrategyEngine.Action.BUY ->
-                signal = TradingSignal.BUY(adaptive.reason, adaptive.confidence)
-            ProfessionalAdaptiveStrategyEngine.Action.SELL ->
-                signal = TradingSignal.SELL(adaptive.reason, adaptive.confidence)
+            ProfessionalAdaptiveStrategyEngine.Action.BUY -> {
+                if (hasRealFlow && buyerPct >= 62.0 && market.lastPrice >= indicators.ema21) {
+                    signal = TradingSignal.BUY("${adaptive.reason} • Buyers ${String.format(Locale.US, "%.0f", buyerPct)}%", adaptive.confidence)
+                }
+            }
+            ProfessionalAdaptiveStrategyEngine.Action.SELL -> {
+                if (hasRealFlow && sellerPct >= 62.0 && indicators.ema21 > 0.0 && market.lastPrice <= indicators.ema21) {
+                    signal = TradingSignal.SELL("${adaptive.reason} • Sellers ${String.format(Locale.US, "%.0f", sellerPct)}%", adaptive.confidence)
+                }
+            }
             ProfessionalAdaptiveStrategyEngine.Action.HOLD -> Unit
         }
     }
