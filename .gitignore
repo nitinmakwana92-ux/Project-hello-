@@ -47,3 +47,9 @@ nitin_a_to_z_deploy/
 *.old
 *~
 gkey.txt
+
+*.backup
+*.backup*
+allxfix/
+allxfix_backup_before_fix/
+spotfix/
