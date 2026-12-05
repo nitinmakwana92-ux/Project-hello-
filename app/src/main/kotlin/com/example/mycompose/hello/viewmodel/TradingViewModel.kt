@@ -6615,6 +6615,16 @@ private suspend fun processTradingPipeline(sourceMarket:CryptoPrice, allowNewEnt
         else ->"🟡 AI waiting • scanner continues locally"
     }
     val nowCycleMs = System.currentTimeMillis()
+    val worstPosPnlPct = _liveDeltaPositions.value.minOfOrNull { p ->
+        if (p.entryPrice > 0.0) ((if (p.side.equals("SELL", true) || p.side.equals("SHORT", true)) (p.entryPrice - p.markPrice) else (p.markPrice - p.entryPrice)) / p.entryPrice) * 100.0 else 0.0
+    } ?: 0.0
+    val supReport = AppRuntimeSupervisor.runFullAudit(
+        context = getApplication(),
+        isBotRunning = _isBotRunning.value,
+        selectedExchange = selectedExchange,
+        openPositionsCount = _liveDeltaPositions.value.size,
+        worstDrawdownPct = worstPosPnlPct
+    )
     _pipeline.value = _pipeline.value.copy(
         candleStatus = "LIVE ${market.symbol} (${prices.size} candles)",
         indicatorStatus = "${autoExchangeName.value.ifBlank { "LIVE" }} LIVE • ${market.symbol} • RSI ${String.format(Locale.US, "%.1f", indicators.rsi)}",
