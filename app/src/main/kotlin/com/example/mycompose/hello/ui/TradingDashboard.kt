@@ -1139,9 +1139,11 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Color(0xFFFF1744), Color(0xFFFFEA00), Color(0xFF00E676),
                         Color(0xFF00E5FF), Color(0xFF2979FF), Color(0xFFD500F9), Color(0xFFFF1744)
                     )
+                    val savedSellTpPct = context.getSharedPreferences("trading_bot_prefs", 0).getFloat("sell_profit_target_pct", 20.0f).toDouble().coerceIn(1.0, 100.0)
                     filteredPositions.take(50).forEach { p ->
                         val isShort = p.side.equals("SELL", true) || p.side.equals("SHORT", true)
-                        val tpPrice = if (isShort) p.entryPrice * (1.0 - targetProfitPct / 100.0) else p.entryPrice * (1.0 + targetProfitPct / 100.0)
+                        val effTpPct = if (isShort) savedSellTpPct else targetProfitPct
+                        val tpPrice = if (isShort) p.entryPrice * (1.0 - effTpPct / 100.0) else p.entryPrice * (1.0 + effTpPct / 100.0)
                         val slPrice = if (isShort) p.entryPrice * 1.03 else p.entryPrice * 0.97
                         val liveMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 else 0.0
                         val pnlCol = if (p.unrealizedPnl >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252)
@@ -1149,12 +1151,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 2.5.dp)
-                                .shadow(
-                                    elevation = 8.dp,
-                                    shape = RoundedCornerShape(9.dp),
-                                    ambientColor = Color(0xFF00E5FF),
-                                    spotColor = Color(0xFFD500F9)
-                                )
+
                                 .drawBehind {
                                     val r = 9.dp.toPx()
                                     val intColors = rgbColors.map { it.toArgb() }.toIntArray()
@@ -1213,7 +1210,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 Spacer(Modifier.height(3.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Surface(Modifier.weight(1f), color = Color(0xFF00E676).copy(alpha = 0.08f), shape = RoundedCornerShape(4.dp)) {
-                                        Text("TP ${String.format(Locale.US, "%.5f", tpPrice)} (+${String.format(Locale.US, "%.1f", targetProfitPct)}%)", color = Color(0xFF00E676), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
+                                        Text("TP ${String.format(Locale.US, "%.5f", tpPrice)} (+${String.format(Locale.US, "%.1f", effTpPct)}%)", color = Color(0xFF00E676), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
                                     }
                                     Surface(Modifier.weight(1f), color = Color(0xFFFF5252).copy(alpha = 0.08f), shape = RoundedCornerShape(4.dp)) {
                                         Text("SL ${String.format(Locale.US, "%.5f", slPrice)} (-3.0%)", color = Color(0xFFFF5252), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
