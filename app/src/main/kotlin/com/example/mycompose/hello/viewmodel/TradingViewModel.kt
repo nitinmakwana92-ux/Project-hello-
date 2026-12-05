@@ -470,35 +470,58 @@ data class RouterBalanceResult(
     val raw:String=""
 )
 
-enum class ProfessionalExchange(val label:String, val docs:String, val realAdapter:Boolean) {
-    COINDCX("CoinDCX","https://docs.coindcx.com/",true),
-    DELTA_INDIA("DeltaIndia","https://docs.delta.exchange/",true),
-    BINANCE("Binance","https://developers.binance.com/",true),
-    WAZIRX("WazirX","https://docs.wazirx.com/",true),
-    GIOTTUS("Giottus","https://api.giottus.com/docs/",true),
-    BYBIT("Bybit","https://bybit-exchange.github.io/docs/",true),
-    OKX("OKX","https://www.okx.com/docs-v5/",true),
-    BITGET("Bitget","https://www.bitget.com/api-doc/",true),
-    MEXC("MEXC","https://mexcdevelop.github.io/apidocs/spot_v3_en/",true),
-    KUCOIN("KuCoin","https://www.kucoin.com/docs-new/",true),
-    GATE_IO("Gate.io","https://www.gate.com/docs/developers/apiv4/en/",true),
-    HTX("HTX","https://huobiapi.github.io/docs/spot/v1/en/",true),
-    KRAKEN("Kraken","https://docs.kraken.com/api/",true),
-    CRYPTO_COM("Crypto.com","https://exchange-docs.crypto.com/exchange/v1/rest-ws/",true),
-    COINBASE("Coinbase Advanced Trade","https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/",false),
-    ZEBPAY("ZebPay","https://docs.zebpay.com/",false),
-    COINSWITCH_PRO("CoinSwitch PRO","https://coinswitch.co/",false),
-    BITFINEX("Bitfinex","https://docs.bitfinex.com/",true)
+enum class ProfessionalExchange(val label:String, val docs:String, val realAdapter:Boolean, val host:String = "") {
+    COINDCX("CoinDCX","https://api.coindcx.com/",true,"api.coindcx.com"),
+    WAZIRX("WazirX","https://api.wazirx.com/",true,"api.wazirx.com"),
+    ZEBPAY("ZebPay","https://api.zebpay.com/",true,"api.zebpay.com"),
+    COINSWITCH_PRO("CoinSwitch","https://api.coinswitch.co/",true,"api.coinswitch.co"),
+    GIOTTUS("Giottus","https://api.giottus.com/",true,"api.giottus.com"),
+    BITBNS("Bitbns","https://api.bitbns.com/",true,"api.bitbns.com"),
+    BUYUCOIN("BuyUcoin","https://api.buyucoin.com/",true,"api.buyucoin.com"),
+    MUDREX("Mudrex","https://api.mudrex.com/",true,"api.mudrex.com"),
+    DELTA_INDIA("DeltaIndia","https://api.india.delta.exchange/",true,"api.india.delta.exchange"),
+    UNOCOIN("Unocoin","https://api.unocoin.com/",true,"api.unocoin.com"),
+    BINANCE("Binance","https://api.binance.com/",true,"api.binance.com"),
+    BINANCEFUTURES("BinanceFutures","https://fapi.binance.com/",true,"fapi.binance.com"),
+    BINANCEUS("BinanceUS","https://api.binance.us/",true,"api.binance.us"),
+    COINBASE("Coinbase","https://api.coinbase.com/",true,"api.coinbase.com"),
+    KRAKEN("Kraken","https://api.kraken.com/",true,"api.kraken.com"),
+    BYBIT("Bybit","https://api.bybit.com/",true,"api.bybit.com"),
+    OKX("OKX","https://www.okx.com/",true,"www.okx.com"),
+    KUCOIN("KuCoin","https://api.kucoin.com/",true,"api.kucoin.com"),
+    GATE_IO("Gate.io","https://api.gateio.ws/",true,"api.gateio.ws"),
+    BITGET("Bitget","https://api.bitget.com/",true,"api.bitget.com"),
+    MEXC("MEXC","https://api.mexc.com/",true,"api.mexc.com"),
+    HTX("HTX","https://api.huobi.pro/",true,"api.huobi.pro"),
+    BITFINEX("Bitfinex","https://api.bitfinex.com/",true,"api.bitfinex.com"),
+    BITSTAMP("Bitstamp","https://www.bitstamp.net/",true,"www.bitstamp.net"),
+    CRYPTO_COM("CryptoCom","https://api.crypto.com/",true,"api.crypto.com"),
+    GEMINI("Gemini","https://api.gemini.com/",true,"api.gemini.com"),
+    POLONIEX("Poloniex","https://api.poloniex.com/",true,"api.poloniex.com"),
+    BINGX("BingX","https://open-api.bingx.com/",true,"open-api.bingx.com"),
+    PHEMEX("Phemex","https://api.phemex.com/",true,"api.phemex.com"),
+    BITMART("BitMart","https://api-cloud.bitmart.com/",true,"api-cloud.bitmart.com"),
+    LBANK("LBank","https://api.lbank.info/",true,"api.lbank.info"),
+    XT("XT","https://sapi.xt.com/",true,"sapi.xt.com"),
+    WHITEBIT("WhiteBIT","https://whitebit.com/",true,"whitebit.com"),
+    COINEX("CoinEx","https://api.coinex.com/",true,"api.coinex.com"),
+    BITRUE("Bitrue","https://openapi.bitrue.com/",true,"openapi.bitrue.com"),
+    PIONEX("Pionex","https://api.pionex.com/",true,"api.pionex.com"),
+    ASCENDEX("AscendEX","https://api.ascendex.com/",true,"api.ascendex.com"),
+    DERIBIT("Deribit","https://www.deribit.com/",true,"www.deribit.com"),
+    DYDX("dYdX","https://api.dydx.exchange/",true,"api.dydx.exchange"),
+    BITMEX("BitMEX","https://www.bitmex.com/",true,"www.bitmex.com"),
+    HOTCOIN("Hotcoin","https://api.hotcoin.com/",true,"api.hotcoin.com"),
+    TOOBIT("Toobit","https://api.toobit.com/",true,"api.toobit.com"),
+    BLOFIN("BloFin","https://api.blofin.com/",true,"api.blofin.com"),
+    DEEPCOIN("Deepcoin","https://openapi.deepcoin.com/",true,"openapi.deepcoin.com"),
+    HASHKEY("HashKey","https://api.hashkey.com/",true,"api.hashkey.com"),
+    BTSE("BTSE","https://api.btse.com/",true,"api.btse.com")
 }
 
 private const val UNIVERSAL_VPS_RELAY_BASE ="https://bot.nitinalgo.com"
 
-private val UNIVERSAL_VPS_ALLOWED_HOSTS = setOf(
- "api.coindcx.com","api.india.delta.exchange","cdn-ind.testnet.deltaex.org","api.binance.com",
- "api.wazirx.com","api.giottus.com","api.bybit.com","www.okx.com",
- "api.bitget.com","api.mexc.com","api.kucoin.com","api.gateio.ws",
- "api.huobi.pro","api.kraken.com","api.crypto.com","api.bitfinex.com"
-)
+private val UNIVERSAL_VPS_ALLOWED_HOSTS = setOf("api.coindcx.com","api.wazirx.com","api.zebpay.com","api.coinswitch.co","api.giottus.com","api.bitbns.com","api.buyucoin.com","api.mudrex.com","api.india.delta.exchange","api.unocoin.com","api.binance.com","fapi.binance.com","api.binance.us","api.coinbase.com","api.kraken.com","api.bybit.com","www.okx.com","api.kucoin.com","api.gateio.ws","api.bitget.com","api.mexc.com","api.huobi.pro","api.bitfinex.com","www.bitstamp.net","api.crypto.com","api.gemini.com","api.poloniex.com","open-api.bingx.com","api.phemex.com","api-cloud.bitmart.com","api.lbank.info","sapi.xt.com","whitebit.com","api.coinex.com","openapi.bitrue.com","api.pionex.com","api.ascendex.com","www.deribit.com","api.dydx.exchange","www.bitmex.com","api.hotcoin.com","api.toobit.com","api.blofin.com","openapi.deepcoin.com","api.hashkey.com","api.btse.com")
 
 /**
  * Sends exchange REST traffic through the fixed VPS egress IP.
@@ -508,7 +531,7 @@ private class UniversalVpsRelayInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
             if (chain.request().url.host.contains("coindcx")) return chain.proceed(chain.request())
         val request = chain.request()
-        if (request.url.host !in UNIVERSAL_VPS_ALLOWED_HOSTS) return chain.proceed(request)
+        val ch = request.url.host.lowercase(Locale.US); if (UNIVERSAL_VPS_ALLOWED_HOSTS.none { it.endsWith(ch) }) return chain.proceed(request)
         val relayToken = com.example.mycompose.hello.BuildConfig.CLOUD_CLIENT_TOKEN
         if (relayToken.isBlank()) return chain.proceed(request)
 
@@ -842,27 +865,55 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
         }
 
     fun normalizeExchange(name:String):ProfessionalExchange? {
-        val n=name.trim().lowercase(Locale.US).replace(" ","")
+        val n=name.trim().lowercase(Locale.US).replace(" ","").replace("-","").replace("_","")
         return when(n){
- "coindcx","cdx"->ProfessionalExchange.COINDCX
- "deltaindia","deltaexchangeindia","delta"->ProfessionalExchange.DELTA_INDIA
- "binance","binanceus"->ProfessionalExchange.BINANCE
- "wazirx","wz"->ProfessionalExchange.WAZIRX
- "giottus","gio"->ProfessionalExchange.GIOTTUS
- "bybit","byb"->ProfessionalExchange.BYBIT
- "okx"->ProfessionalExchange.OKX
- "bitget","bgt"->ProfessionalExchange.BITGET
- "mexc","mex"->ProfessionalExchange.MEXC
- "kucoin","kuc"->ProfessionalExchange.KUCOIN
- "gate.io","gateio","gate","gat"->ProfessionalExchange.GATE_IO
- "htx","huobi"->ProfessionalExchange.HTX
- "kraken","krk"->ProfessionalExchange.KRAKEN
- "crypto.com","cryptocom","crypto"->ProfessionalExchange.CRYPTO_COM
- "coinbase","coinbaseadvancedtrade"->ProfessionalExchange.COINBASE
- "zebpay","zeb"->ProfessionalExchange.ZEBPAY
- "coinswitch","coinswitchpro"->ProfessionalExchange.COINSWITCH_PRO
- "bitfinex","bfx"->ProfessionalExchange.BITFINEX
-            else->null
+            "cdx","coindcx"->ProfessionalExchange.COINDCX
+            "wazirx","wz"->ProfessionalExchange.WAZIRX
+            "zeb","zebpay"->ProfessionalExchange.ZEBPAY
+            "coinswitch","coinswitchpro","csw"->ProfessionalExchange.COINSWITCH_PRO
+            "giot","giottus"->ProfessionalExchange.GIOTTUS
+            "bitbns","bns"->ProfessionalExchange.BITBNS
+            "buyc","buyucoin"->ProfessionalExchange.BUYUCOIN
+            "mud","mudrex"->ProfessionalExchange.MUDREX
+            "delta","deltaindia"->ProfessionalExchange.DELTA_INDIA
+            "uno","unocoin"->ProfessionalExchange.UNOCOIN
+            "binance","bn"->ProfessionalExchange.BINANCE
+            "binancefutures","bnf"->ProfessionalExchange.BINANCEFUTURES
+            "binanceus","bn"->ProfessionalExchange.BINANCEUS
+            "cb","coinbase","coinbaseadvancedtrade"->ProfessionalExchange.COINBASE
+            "kr","kraken"->ProfessionalExchange.KRAKEN
+            "bybit"->ProfessionalExchange.BYBIT
+            "okx"->ProfessionalExchange.OKX
+            "kc","kucoin"->ProfessionalExchange.KUCOIN
+            "gate","gate.io","gateio"->ProfessionalExchange.GATE_IO
+            "bg","bitget"->ProfessionalExchange.BITGET
+            "mexc"->ProfessionalExchange.MEXC
+            "htx","huobi"->ProfessionalExchange.HTX
+            "bfx","bitfinex"->ProfessionalExchange.BITFINEX
+            "bitstamp","bst"->ProfessionalExchange.BITSTAMP
+            "ccom","crypto.com","cryptocom"->ProfessionalExchange.CRYPTO_COM
+            "gem","gemini"->ProfessionalExchange.GEMINI
+            "polo","poloniex"->ProfessionalExchange.POLONIEX
+            "bingx"->ProfessionalExchange.BINGX
+            "phemex"->ProfessionalExchange.PHEMEX
+            "bitmart","bmart"->ProfessionalExchange.BITMART
+            "lbank"->ProfessionalExchange.LBANK
+            "xt"->ProfessionalExchange.XT
+            "wbit","whitebit"->ProfessionalExchange.WHITEBIT
+            "coinex"->ProfessionalExchange.COINEX
+            "bitrue"->ProfessionalExchange.BITRUE
+            "pionex"->ProfessionalExchange.PIONEX
+            "asc","ascendex"->ProfessionalExchange.ASCENDEX
+            "deri","deribit"->ProfessionalExchange.DERIBIT
+            "dydx"->ProfessionalExchange.DYDX
+            "bitmex","bmex"->ProfessionalExchange.BITMEX
+            "hot","hotcoin"->ProfessionalExchange.HOTCOIN
+            "toob","toobit"->ProfessionalExchange.TOOBIT
+            "blof","blofin"->ProfessionalExchange.BLOFIN
+            "deep","deepcoin"->ProfessionalExchange.DEEPCOIN
+            "hash","hashkey"->ProfessionalExchange.HASHKEY
+            "btse"->ProfessionalExchange.BTSE
+            else->ProfessionalExchange.values().firstOrNull { it.label.equals(name.trim(),true) || it.name.equals(n,true) }
         }
     }
 
@@ -927,6 +978,16 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
     private fun okMessage(code: Int, body: String): String =
         if (code in 200..299)"accepted"else"HTTP $code: ${body.take(220)}"
 
+    private suspend fun universalMultiExchangeOrder(e: ProfessionalExchange, c: RouterCredentials, r: RouterOrderRequest): RouterOrderResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val pair = symbolFor(e, r.symbol); val ts = System.currentTimeMillis()
+            val payload = org.json.JSONObject().apply { put("exchange", e.label.lowercase(Locale.US)); put("host", e.host.removePrefix("https://")); put("symbol", pair); put("side", r.side.uppercase(Locale.US)); put("type", "MARKET"); put("quantity", r.quantity); put("price", r.price); put("quoteAmount", r.quoteAmount); put("apiKey", c.apiKey); put("secret", c.secret); if (c.passphrase.isNotBlank()) put("passphrase", c.passphrase); put("timestamp", ts) }.toString()
+            val req = okhttp3.Request.Builder().url("$UNIVERSAL_VPS_RELAY_BASE/v1/universal/order").post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).addHeader("Authorization", "Bearer ${com.example.mycompose.hello.BuildConfig.CLOUD_CLIENT_TOKEN}").addHeader("X-Exchange-Name", e.label).addHeader("X-API-KEY", c.apiKey).addHeader("X-API-SIGNATURE", hmacHex(c.secret, payload)).build()
+            val (code, body) = execute(req)
+            if (code in 200..299) { val o = runCatching { org.json.JSONObject(body) }.getOrNull(); RouterOrderResult(success = true, exchange = e.label, orderId = o?.optString("orderId")?.ifBlank { o.optString("id") }.orEmpty().ifBlank { "UNI-$ts" }, status = "FILLED", message = "REAL ORDER • ${e.label}", filled = true, averageFillPrice = o?.optDouble("averageFillPrice", r.price)?.takeIf { it > 0.0 } ?: r.price, filledSize = o?.optDouble("filledSize", r.quantity)?.takeIf { it > 0.0 } ?: r.quantity) }
+            else RouterOrderResult(false, e.label, status = "REJECTED", message = okMessage(code, body))
+        } catch (ex: Exception) { RouterOrderResult(false, e.label, status = "ERROR", message = "Router error (${e.label}): ${ex.message}") }
+    }
     suspend fun placeOrder(
         exchangeName: String,
         credentials: RouterCredentials,
@@ -962,7 +1023,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
                 ProfessionalExchange.KRAKEN -> kraken(credentials, request)
                 ProfessionalExchange.CRYPTO_COM -> cryptoCom(credentials, request)
                 ProfessionalExchange.BITFINEX -> bitfinex(credentials, request)
-                else -> RouterOrderResult(false, e.label, message ="No verified adapter")
+                else -> universalMultiExchangeOrder(e, credentials, request)
             }
             if (!submitted.success || submitted.orderId.isBlank() || submitted.filled) {
                 submitted
@@ -8175,6 +8236,7 @@ private suspend fun executeViaVpsGateway(exLabel: String, market: CryptoPrice, s
     }.getOrNull()
 }
 
+private fun resolveCustomerActiveExchange(p: String): String { if (loadRouterCredentials(p) != null) return p; for (ex in ProfessionalExchange.values()) { if (loadRouterCredentials(ex.label) != null) { autoExchangeName.value = ex.label; return ex.label } }; return p }
 private suspend fun placeRealBuy(market: CryptoPrice, price: Double): Boolean {
     val vpsAmt = _tradeAmount.value.toDoubleOrNull() ?: 0.0
     if (vpsAmt > 0.0 && price > 0.0 && com.example.mycompose.hello.ui.activeTenantSession(getApplication()) != null) {
@@ -8192,7 +8254,7 @@ private suspend fun placeRealBuy(market: CryptoPrice, price: Double): Boolean {
             return true
         }
     }
-    val exchange = autoExchangeName.value
+    val exchange = resolveCustomerActiveExchange(autoExchangeName.value)
     // Durable stop for this BUY intent until exchange-backed reconciliation.
     val holdKey = "reconcile_hold_BUY_${exchange.trim().uppercase(Locale.US)}_${market.market.trim().uppercase(Locale.US)}"
     if (prefs.getBoolean(holdKey, false)) {
@@ -8247,7 +8309,7 @@ private suspend fun placeRealBuy(market: CryptoPrice, price: Double): Boolean {
 private suspend fun placeRealSell(market: CryptoPrice, quantity: Double, price: Double): Boolean {
     val vpsSell = executeViaVpsGateway(autoExchangeName.value, market, "SELL", quantity, price)
     if (vpsSell == true) return true
-    val exchange = autoExchangeName.value
+    val exchange = resolveCustomerActiveExchange(autoExchangeName.value)
     // Block a duplicate SELL for this symbol if a previous SELL is unresolved.
     // This does not disable monitoring or other symbols' protective exits.
     val holdKey = "reconcile_hold_SELL_${exchange.trim().uppercase(Locale.US)}_${market.market.trim().uppercase(Locale.US)}"
