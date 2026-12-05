@@ -1270,6 +1270,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         )
     }
 
+
+
     if (chartTrade != null) {
         ProLiveChartDialog(
             trade = chartTrade!!,
