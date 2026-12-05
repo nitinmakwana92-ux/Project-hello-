@@ -8804,6 +8804,9 @@ fun startBot() {
                 put("execution_enabled", true)
                 put("trade_quote", amt)
                 put("take_profit_pct", tp)
+                put("require_orderflow_confirmation", true)
+                put("min_buyer_dominance_pct", 62.0)
+                put("min_seller_dominance_pct", 62.0)
             }.toString()
             val conn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "POST"
