@@ -1141,8 +1141,13 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     )
 
                     filteredPositions.take(50).forEach { p ->
-                        val tpPrice = p.entryPrice * (1.0 + targetProfitPct / 100.0)
-                        val slPrice = p.entryPrice * 0.97
+                        val isShort = p.side.equals("SELL", ignoreCase = true) || p.side.equals("SHORT", ignoreCase = true)
+                        val tpPrice = if (isShort) p.entryPrice * (1.0 - targetProfitPct / 100.0) else p.entryPrice * (1.0 + targetProfitPct / 100.0)
+                        val slPrice = if (isShort) p.entryPrice * 1.03 else p.entryPrice * 0.97
+                        val liveMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) {
+                            if (isShort) ((p.entryPrice - p.markPrice) / p.entryPrice) * 100.0
+                            else ((p.markPrice - p.entryPrice) / p.entryPrice) * 100.0
+                        } else 0.0
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
@@ -1165,14 +1170,14 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                             fontSize = 10.sp
                                         )
                                         Text(
-                                            "TP ${String.format(Locale.US, "%.5f", tpPrice)} • SL ${String.format(Locale.US, "%.5f", slPrice)}",
+                                            "TP ${String.format(Locale.US, "%.5f", tpPrice)} (+${String.format(Locale.US, "%.1f", targetProfitPct)}%) • SL ${String.format(Locale.US, "%.5f", slPrice)} (-3.0%)",
                                             color = Color(0xFF00E5FF),
                                             fontSize = 10.sp
                                         )
                                     }
                                 }
                                 Text(
-                                    String.format(Locale.US, "%+.4f", p.unrealizedPnl),
+                                    String.format(Locale.US, "%+.4f (%+.2f%%)", p.unrealizedPnl, liveMovePct),
                                     color = if (p.unrealizedPnl >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
