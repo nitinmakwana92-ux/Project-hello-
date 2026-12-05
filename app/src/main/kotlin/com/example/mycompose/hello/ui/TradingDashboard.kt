@@ -1642,8 +1642,11 @@ private fun LivePriceChartDialog(
             ?: trade.exitPrice.takeIf { it > 0.0 } ?: trade.entryPrice
     }
     val livePnl = remember(latest, trade.profitLoss) {
-        val diff = if (trade.type.equals("SELL", true)) (trade.entryPrice - latest) else (latest - trade.entryPrice)
-        (diff * trade.quantity).takeIf { it != 0.0 } ?: trade.profitLoss
+        if (trade.profitLoss != 0.0) trade.profitLoss
+        else {
+            val diff = if (trade.type.equals("SELL", true) || trade.type.equals("SHORT", true)) (trade.entryPrice - latest) else (latest - trade.entryPrice)
+            diff * trade.quantity
+        }
     }
     val livePnlPct = remember(latest, trade.entryPrice) {
         if (trade.entryPrice > 0.0) ((if (trade.type.equals("SELL", true)) (trade.entryPrice - latest) else (latest - trade.entryPrice)) / trade.entryPrice) * 100.0 else 0.0
@@ -1694,36 +1697,65 @@ private fun LivePriceChartDialog(
                     }
                     val tvHtml = remember {
                         """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<script src="https://unpkg.com"></script>
-<style>html,body,#tv{margin:0;padding:0;width:100%;height:100%;background:#0b0f17;overflow:hidden;}</style></head>
-<body><div id="tv"></div><script>
-var chart=null,series=null,tpL=null,enL=null,slL=null,mkL=null;
+<style>html,body,canvas{margin:0;padding:0;width:100%;height:100%;background:#0b0f17;overflow:hidden;display:block;}</style></head>
+<body><canvas id="cv"></canvas><script>
 function renderTv(bars,entry,tp,sl,mark){
-  if(!window.LightweightCharts)return;
-  if(!chart){
-    var el=document.getElementById('tv');
-    chart=LightweightCharts.createChart(el,{
-      width:el.clientWidth||320,height:el.clientHeight||340,
-      layout:{background:{type:'solid',color:'#0b0f17'},textColor:'#b0bec5'},
-      grid:{vertLines:{color:'#161d29'},horzLines:{color:'#161d29'}},
-      crosshair:{mode:1},
-      rightPriceScale:{borderColor:'#263238'},
-      timeScale:{borderColor:'#263238',timeVisible:true,secondsVisible:false}
-    });
-    series=chart.addCandlestickSeries({
-      upColor:'#00e676',downColor:'#ff5252',borderVisible:false,
-      wickUpColor:'#00e676',wickDownColor:'#ff5252'
-    });
+  var c=document.getElementById('cv');if(!c)return;
+  var dpr=window.devicePixelRatio||1;
+  var w=c.clientWidth||320,h=c.clientHeight||340;
+  c.width=w*dpr;c.height=h*dpr;
+  var g=c.getContext('2d');g.scale(dpr,dpr);
+  g.fillStyle='#0b0f17';g.fillRect(0,0,w,h);
+  if(!bars||!bars.length){bars=[{open:entry,high:Math.max(entry,mark),low:Math.min(entry,mark),close:mark}];}
+  if(bars.length<8){
+    var seed=bars[0];var pad=[];
+    for(var k=0;k<12;k++){
+      var f=(k/12);var p=entry+(mark-entry)*f;
+      var sp=Math.abs(entry-mark)*0.25||entry*0.002;
+      pad.push({open:p-sp*0.3,high:p+sp,low:p-sp,close:p+sp*0.2});
+    }
+    bars=pad.concat(bars);
   }
-  if(bars&&bars.length){series.setData(bars);chart.timeScale().fitContent();}
-  if(tpL)series.removePriceLine(tpL);
-  if(enL)series.removePriceLine(enL);
-  if(slL)series.removePriceLine(slL);
-  if(mkL)series.removePriceLine(mkL);
-  tpL=series.createPriceLine({price:tp,color:'#00e676',lineWidth:2,lineStyle:2,axisLabelVisible:true,title:'TP'});
-  enL=series.createPriceLine({price:entry,color:'#00e5ff',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:'ENTRY'});
-  slL=series.createPriceLine({price:sl,color:'#ff5252',lineWidth:2,lineStyle:2,axisLabelVisible:true,title:'SL'});
-  mkL=series.createPriceLine({price:mark,color:'#ffd54f',lineWidth:1,lineStyle:1,axisLabelVisible:true,title:'MARK'});
+  var allP=[entry,tp,sl,mark];
+  bars.forEach(function(b){allP.push(b.high,b.low);});
+  allP=allP.filter(function(v){return typeof v==='number'&&isFinite(v)&&v>0;});
+  var minP=Math.min.apply(null,allP),maxP=Math.max.apply(null,allP);
+  var span=(maxP-minP)||maxP*0.01||1;
+  minP-=span*0.08;maxP+=span*0.08;span=maxP-minP;
+  var padR=66,padT=14,padB=18,cw=w-padR-8,ch=h-padT-padB;
+  function yOf(p){return padT+ch*(1-(p-minP)/span);}
+  g.strokeStyle='#161d29';g.lineWidth=1;
+  for(var i=0;i<=4;i++){
+    var gy=padT+(ch*i/4);
+    g.beginPath();g.moveTo(4,gy);g.lineTo(w-padR,gy);g.stroke();
+    var gp=maxP-(span*i/4);
+    g.fillStyle='#78909c';g.font='10px monospace';
+    g.fillText(gp.toFixed(gp<1?5:2),w-padR+4,gy+3);
+  }
+  var n=bars.length,step=cw/Math.max(n,1),bw=Math.max(3,Math.min(10,step*0.65));
+  bars.forEach(function(b,idx){
+    var x=6+idx*step+step*0.5;
+    var up=b.close>=b.open;
+    g.strokeStyle=up?'#00e676':'#ff5252';g.fillStyle=g.strokeStyle;g.lineWidth=1.2;
+    g.beginPath();g.moveTo(x,yOf(b.high));g.lineTo(x,yOf(b.low));g.stroke();
+    var y1=yOf(b.open),y2=yOf(b.close),bh=Math.max(2,Math.abs(y2-y1));
+    g.fillRect(x-bw/2,Math.min(y1,y2),bw,bh);
+  });
+  function drawLine(val,col,label,dash){
+    if(!(val>0))return;
+    var y=yOf(val);
+    g.save();g.strokeStyle=col;g.lineWidth=1.5;
+    if(dash)g.setLineDash([5,4]);
+    g.beginPath();g.moveTo(4,y);g.lineTo(w-padR,y);g.stroke();
+    g.fillStyle=col;g.fillRect(w-padR+2,y-7,padR-4,14);
+    g.fillStyle='#0b0f17';g.font='bold 9px sans-serif';
+    g.fillText(label,w-padR+5,y+3);
+    g.restore();
+  }
+  drawLine(tp,'#00e676','TP',true);
+  drawLine(sl,'#ff5252','SL',true);
+  drawLine(entry,'#00e5ff','ENTRY',false);
+  drawLine(mark,'#ffd54f','MARK',false);
 }
 </script></body></html>"""
                     }
