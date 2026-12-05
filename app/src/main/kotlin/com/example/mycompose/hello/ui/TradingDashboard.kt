@@ -1775,7 +1775,7 @@ function renderTv(bars,entry,tp,sl,mark){
                                         view?.evaluateJavascript("renderTv($tvJsData,${trade.entryPrice},$tpLine,$slLine,$latest);", null)
                                     }
                                 }
-                                loadDataWithBaseURL("https://unpkg.com/", tvHtml, "text/html", "UTF-8", null)
+                                loadDataWithBaseURL("https://localhost//", tvHtml, "text/html", "UTF-8", null)
                             }
                         },
                         update = { view ->

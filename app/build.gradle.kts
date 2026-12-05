@@ -100,7 +100,7 @@ dependencies {
 tasks.register("autoCleanOldProjectFiles") {
     doLast {
         fileTree(rootProject.projectDir) {
-            include("**/*.bak", "**/*.bak_*", "**/*.old", "**/*.tmp", "**/*~")
+            include("**/*.bak", "**/*.backup", "**/*.backup*", "**/*.bak_*", "**/*.old", "**/*.tmp", "**/*~")
             exclude(".git/**", ".gradle/**", "**/build/**")
         }.files.forEach { it.delete() }
     }
