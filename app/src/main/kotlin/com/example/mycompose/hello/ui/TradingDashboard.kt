@@ -383,7 +383,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 withContext(Dispatchers.IO) {
                     if (cloudVpsBridge.health()) true
                     else {
-                        val hc = (java.net.URL("https://nitinalgo.com").openConnection() as java.net.HttpURLConnection).apply {
+                        val hc = (java.net.URL("https://api.nitinalgo.com/v1/health").openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "GET"
                             connectTimeout = 6000
                             readTimeout = 6000
