@@ -1770,7 +1770,7 @@ private fun LivePriceChartDialog(
                         runCatching {
                             val cleanSym = trade.symbol.uppercase(Locale.US).replace("/", "").replace("-", "")
                             val tvSym = if (cleanSym.endsWith("BUSD")) cleanSym.removeSuffix("BUSD") + "USDT" else cleanSym
-                            val tvUrl = "https://tradingview.com" + java.net.URLEncoder.encode(tvSym, "UTF-8")
+                            val tvUrl = "https://www.tradingview.com" + "/chart/?symbol=" + java.net.URLEncoder.encode(tvSym, "UTF-8")
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(tvUrl))
                             ctxChart.startActivity(intent)
                         }
