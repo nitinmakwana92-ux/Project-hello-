@@ -1689,106 +1689,97 @@ private fun LivePriceChartDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(340.dp).background(Color(0xFF0B0F17), RoundedCornerShape(8.dp))) {
-                    val tvJsData = remember(candles, latest, trade.entryPrice) {
-                        val baseList = if (candles.isNotEmpty()) candles.takeLast(60) else listOf(
-                            listOf(trade.entryPrice, maxOf(trade.entryPrice, latest), minOf(trade.entryPrice, latest), latest)
-                        )
-                        val nowSec = (System.currentTimeMillis() / 1000L) - (baseList.size * 60L)
-                        baseList.mapIndexed { idx, c ->
-                            val t = nowSec + idx * 60L
-                            "{time:$t,open:${c[0]},high:${c[1]},low:${c[2]},close:${c[3]}}"
-                        }.joinToString(",", prefix = "[", postfix = "]")
-                    }
-                    val tvHtml = remember {
-                        """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<style>html,body,canvas{margin:0;padding:0;width:100%;height:100%;background:#0b0f17;overflow:hidden;display:block;}</style></head>
-<body><canvas id="cv"></canvas><script>
-function renderTv(bars,entry,tp,sl,mark){
-  var c=document.getElementById('cv');if(!c)return;
-  var dpr=window.devicePixelRatio||1;
-  var w=c.clientWidth||320,h=c.clientHeight||340;
-  c.width=w*dpr;c.height=h*dpr;
-  var g=c.getContext('2d');g.scale(dpr,dpr);
-  g.fillStyle='#0b0f17';g.fillRect(0,0,w,h);
-  if(!bars||!bars.length){bars=[{open:entry,high:Math.max(entry,mark),low:Math.min(entry,mark),close:mark}];}
-  if(bars.length<8){
-    var seed=bars[0];var pad=[];
-    for(var k=0;k<12;k++){
-      var f=(k/12);var p=entry+(mark-entry)*f;
-      var sp=Math.abs(entry-mark)*0.25||entry*0.002;
-      pad.push({open:p-sp*0.3,high:p+sp,low:p-sp,close:p+sp*0.2});
-    }
-    bars=pad.concat(bars);
-  }
-  var allP=[entry,tp,sl,mark];
-  bars.forEach(function(b){allP.push(b.high,b.low);});
-  allP=allP.filter(function(v){return typeof v==='number'&&isFinite(v)&&v>0;});
-  var minP=Math.min.apply(null,allP),maxP=Math.max.apply(null,allP);
-  var span=(maxP-minP)||maxP*0.01||1;
-  minP-=span*0.08;maxP+=span*0.08;span=maxP-minP;
-  var padR=66,padT=14,padB=18,cw=w-padR-8,ch=h-padT-padB;
-  function yOf(p){return padT+ch*(1-(p-minP)/span);}
-  g.strokeStyle='#161d29';g.lineWidth=1;
-  for(var i=0;i<=4;i++){
-    var gy=padT+(ch*i/4);
-    g.beginPath();g.moveTo(4,gy);g.lineTo(w-padR,gy);g.stroke();
-    var gp=maxP-(span*i/4);
-    g.fillStyle='#78909c';g.font='10px monospace';
-    g.fillText(gp.toFixed(gp<1?5:2),w-padR+4,gy+3);
-  }
-  var n=bars.length,step=cw/Math.max(n,1),bw=Math.max(3,Math.min(10,step*0.65));
-  bars.forEach(function(b,idx){
-    var x=6+idx*step+step*0.5;
-    var up=b.close>=b.open;
-    g.strokeStyle=up?'#00e676':'#ff5252';g.fillStyle=g.strokeStyle;g.lineWidth=1.2;
-    g.beginPath();g.moveTo(x,yOf(b.high));g.lineTo(x,yOf(b.low));g.stroke();
-    var y1=yOf(b.open),y2=yOf(b.close),bh=Math.max(2,Math.abs(y2-y1));
-    g.fillRect(x-bw/2,Math.min(y1,y2),bw,bh);
-  });
-  function drawLine(val,col,label,dash){
-    if(!(val>0))return;
-    var y=yOf(val);
-    g.save();g.strokeStyle=col;g.lineWidth=1.5;
-    if(dash)g.setLineDash([5,4]);
-    g.beginPath();g.moveTo(4,y);g.lineTo(w-padR,y);g.stroke();
-    g.fillStyle=col;g.fillRect(w-padR+2,y-7,padR-4,14);
-    g.fillStyle='#0b0f17';g.font='bold 9px sans-serif';
-    g.fillText(label,w-padR+5,y+3);
-    g.restore();
-  }
-  drawLine(tp,'#00e676','TP',true);
-  drawLine(sl,'#ff5252','SL',true);
-  drawLine(entry,'#00e5ff','ENTRY',false);
-  drawLine(mark,'#ffd54f','MARK',false);
-}
-</script></body></html>"""
-                    }
-                    androidx.compose.ui.viewinterop.AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            android.webkit.WebView(ctx).apply {
-                                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-                                setBackgroundColor(android.graphics.Color.rgb(11, 15, 23))
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                                }
-                                webViewClient = object : android.webkit.WebViewClient() {
-                                    override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-                                        view?.evaluateJavascript("renderTv($tvJsData,${trade.entryPrice},$tpLine,$slLine,$latest);", null)
-                                    }
-                                }
-                                loadDataWithBaseURL("https://localhost/", tvHtml, "text/html", "UTF-8", null)
-                            }
-                        },
-                        update = { view ->
-                            view.post {
-                                view.evaluateJavascript("renderTv($tvJsData,${trade.entryPrice},$tpLine,$slLine,$latest);", null)
-                            }
+                val nativeBars = remember(candles, latest, trade.entryPrice) {
+                    val raw = if (candles.isNotEmpty()) candles.takeLast(45) else emptyList()
+                    if (raw.size >= 8) raw else {
+                        val base = if (trade.entryPrice > 0.0) trade.entryPrice else latest
+                        val sp = kotlin.math.abs(base - latest).coerceAtLeast(base * 0.0025)
+                        (0 until 18).map { k ->
+                            val f = k / 17.0
+                            val mid = base + (latest - base) * f
+                            val wave = kotlin.math.sin(k * 1.1) * sp * 0.45
+                            val o = mid - wave * 0.5
+                            val c = mid + wave * 0.5
+                            listOf(o, maxOf(o, c) + sp * 0.25, minOf(o, c) - sp * 0.25, c)
                         }
-                    )
+                    }
+                }
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(290.dp)
+                        .background(Color(0xFF0B0F17), RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val allVals = buildList {
+                        add(trade.entryPrice); add(tpLine); add(slLine); add(latest)
+                        nativeBars.forEach { b -> if (b.size >= 4) { add(b[1]); add(b[2]) } }
+                    }.filter { it.isFinite() && it > 0.0 }
+                    val rawMin = allVals.minOrNull() ?: 0.0
+                    val rawMax = allVals.maxOrNull() ?: 1.0
+                    val span0 = (rawMax - rawMin).takeIf { it > 0.0 } ?: (rawMax * 0.01).coerceAtLeast(0.0001)
+                    val minP = rawMin - span0 * 0.08
+                    val maxP = rawMax + span0 * 0.08
+                    val span = (maxP - minP).coerceAtLeast(0.0001)
+                    fun yOf(p: Double): Float = (h * (1.0 - (p - minP) / span)).toFloat().coerceIn(2f, h - 2f)
+
+                    for (g in 0..4) {
+                        val gy = h * g / 4f
+                        drawLine(Color(0xFF161D29), androidx.compose.ui.geometry.Offset(0f, gy), androidx.compose.ui.geometry.Offset(w, gy), 1.dp.toPx())
+                    }
+                    val n = nativeBars.size.coerceAtLeast(1)
+                    val step = w / n.toFloat()
+                    val bw = (step * 0.58f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+                    nativeBars.forEachIndexed { idx, b ->
+                        if (b.size >= 4) {
+                            val x = idx * step + step * 0.5f
+                            val up = b[3] >= b[0]
+                            val col = if (up) Color(0xFF00E676) else Color(0xFFFF5252)
+                            drawLine(col, androidx.compose.ui.geometry.Offset(x, yOf(b[1])), androidx.compose.ui.geometry.Offset(x, yOf(b[2])), 1.3.dp.toPx())
+                            val yO = yOf(b[0])
+                            val yC = yOf(b[3])
+                            drawRect(
+                                color = col,
+                                topLeft = androidx.compose.ui.geometry.Offset(x - bw / 2f, minOf(yO, yC)),
+                                size = androidx.compose.ui.geometry.Size(bw, kotlin.math.abs(yC - yO).coerceAtLeast(2.dp.toPx()))
+                            )
+                        }
+                    }
+                    fun drawPriceTagLine(price: Double, col: Color, dashed: Boolean) {
+                        if (!price.isFinite() || price <= 0.0) return
+                        val y = yOf(price)
+                        drawLine(
+                            color = col,
+                            start = androidx.compose.ui.geometry.Offset(0f, y),
+                            end = androidx.compose.ui.geometry.Offset(w, y),
+                            strokeWidth = 1.6.dp.toPx(),
+                            pathEffect = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f) else null
+                        )
+                    }
+                    drawPriceTagLine(tpLine, Color(0xFF00E676), true)
+                    drawPriceTagLine(slLine, Color(0xFFFF5252), true)
+                    drawPriceTagLine(trade.entryPrice, Color(0xFF00E5FF), false)
+                    drawPriceTagLine(latest, Color(0xFFFFD54F), false)
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val cleanSym = trade.symbol.uppercase(Locale.US).replace("/", "").replace("-", "")
+                            val tvSym = if (cleanSym.endsWith("BUSD")) cleanSym.removeSuffix("BUSD") + "USDT" else cleanSym
+                            val tvUrl = "https://tradingview.com" + java.net.URLEncoder.encode(tvSym, "UTF-8")
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(tvUrl))
+                            ctxChart.startActivity(intent)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(32.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                ) {
+                    Text("📊 Open in TradingView App / Chart", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("LIVE ${trade.exchange.ifBlank { "Exchange" }} • TradingView Pro Chart • Live Mark & TP/SL", color = Color.Gray, fontSize = 10.sp)
