@@ -204,7 +204,7 @@ fun ProLiveChartDialog(trade: BotTrade, currentPriceOf: (String) -> Double, onDi
                 val axisW = 66.dp.toPx(); val dateAxisH = 22.dp.toPx(); val w = (size.width - axisW).coerceAtLeast(10f); val chartH = (size.height - dateAxisH).coerceAtLeast(10f)
                 val volH = chartH * 0.16f; val priceH = chartH - volH
                 val visibleHigh = viewBars.maxOfOrNull { it.high } ?: latest; val visibleLow = viewBars.minOfOrNull { it.low } ?: latest
-                val allPrices = buildList { add(visibleHigh); add(visibleLow); add(latest); add(trade.entryPrice); add(tpPrice); add(slPrice); if (showEma) { addAll(viewEma9); addAll(viewEma21); addAll(viewEma50) } }.filter { it.isFinite() && it > 0.0 }
+                val allPrices = buildList { add(visibleHigh); add(visibleLow); add(latest); add(trade.entryPrice); if (showEma) { addAll(viewEma9); addAll(viewEma21); addAll(viewEma50) } }.filter { it.isFinite() && it > 0.0 }
                 val rawMin = allPrices.minOrNull() ?: 0.0; val rawMax = allPrices.maxOrNull() ?: 1.0
                 val span0 = (rawMax - rawMin).takeIf { it > 0.0 } ?: (rawMax * 0.01).coerceAtLeast(0.0001)
                 val minP = rawMin - span0 * 0.07; val maxP = rawMax + span0 * 0.07; val span = (maxP - minP).coerceAtLeast(0.0001)
