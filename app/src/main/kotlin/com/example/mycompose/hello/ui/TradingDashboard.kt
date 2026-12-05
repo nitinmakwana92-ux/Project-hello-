@@ -1572,7 +1572,7 @@ private fun LiveChatDialog(
 }
 
 @Composable
-private fun LivePriceChartDialog(
+private fun UnusedOldChartDialog(
     trade: BotTrade,
     currentPriceOf: (String) -> Double,
     onDismiss: () -> Unit
