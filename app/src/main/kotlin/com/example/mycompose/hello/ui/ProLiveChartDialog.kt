@@ -155,7 +155,6 @@ fun ProLiveChartDialog(trade: BotTrade, currentPriceOf: (String) -> Double, onDi
                         setBackgroundColor(android.graphics.Color.parseColor("#131722"))
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
