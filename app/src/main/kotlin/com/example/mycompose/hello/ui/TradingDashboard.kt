@@ -1622,7 +1622,7 @@ private fun LivePriceChartDialog(
                             val arr = org.json.JSONArray(c2.inputStream.bufferedReader().use { it.readText() })
                             for (i in arr.length() - 1 downTo 0) {
                                 val o = arr.getJSONObject(i)
-                                out.add(listOf(o.getDouble("open"), o.getDouble("high"), o.getDouble("low"), o.getDouble("close")))
+                                out.add(listOf(o.optDouble("open", 0.0), o.optDouble("high", 0.0), o.optDouble("low", 0.0), o.optDouble("close", 0.0)))
                             }
                         }
                         c2.disconnect()
