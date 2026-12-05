@@ -154,6 +154,7 @@ fun ProLiveChartDialog(trade: BotTrade, currentPriceOf: (String) -> Double, onDi
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        settings.userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
                         webViewClient = WebViewClient()
                         webChromeClient = WebChromeClient()
                         loadDataWithBaseURL("https://tradingview.com", tvHtml, "text/html", "UTF-8", null)
