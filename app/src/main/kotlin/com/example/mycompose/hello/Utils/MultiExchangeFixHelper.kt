@@ -90,7 +90,7 @@ object MultiExchangeFixHelper {
 
         val denom = (wins + losses).coerceAtLeast(1)
         val profitPct = if (wins + losses > 0) (wins.toDouble() / denom.toDouble()) * 100.0 else 0.0
-        val lossPct = if (wins + losses > 0) (losses.toDouble() / denom.toDouble()) * 100.0 else 0.0
+        val lossPct = if (wins + losses > 0) (100.0 - profitPct).coerceIn(0.0, 100.0) else 0.0
 
         val profitFactor = when {
             totalLoss > 0.0 -> totalProfit / totalLoss
