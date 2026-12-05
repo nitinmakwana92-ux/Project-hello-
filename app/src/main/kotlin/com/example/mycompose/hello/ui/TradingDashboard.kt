@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1118,80 +1119,75 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     )
 
                     filteredPositions.take(50).forEach { p ->
-                        val isShort = p.side.equals("SELL", ignoreCase = true) || p.side.equals("SHORT", ignoreCase = true)
+                        val isShort = p.side.equals("SELL", true) || p.side.equals("SHORT", true)
                         val tpPrice = if (isShort) p.entryPrice * (1.0 - targetProfitPct / 100.0) else p.entryPrice * (1.0 + targetProfitPct / 100.0)
                         val slPrice = if (isShort) p.entryPrice * 1.03 else p.entryPrice * 0.97
-                        val liveMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) {
-                            if (isShort) ((p.entryPrice - p.markPrice) / p.entryPrice) * 100.0
-                            else ((p.markPrice - p.entryPrice) / p.entryPrice) * 100.0
-                        } else 0.0
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        val liveMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 else 0.0
+                        val pnlCol = if (p.unrealizedPnl >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252)
+                        val sideCol = if (isShort) Color(0xFFFF5252) else Color(0xFF00E676)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            color = Color(0xFF121722),
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF232C3D))
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LiveCoinIcon(symbol = p.symbol, logoMap = logoMap)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text("${p.symbol.ifBlank { "ADA/INR" }} • ${p.side}${if (p.exchange.isNotBlank()) " (${p.exchange.uppercase(Locale.US)})" else ""}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text(
-                                            "Qty ${String.format(Locale.US, "%.4f", p.quantity)} • Entry ${String.format(Locale.US, "%.5f", p.entryPrice)} • Mark ${String.format(Locale.US, "%.5f", p.markPrice)}",
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
-                                        Text(
-                                            "TP ${String.format(Locale.US, "%.5f", tpPrice)} (+${String.format(Locale.US, "%.1f", targetProfitPct)}%) • SL ${String.format(Locale.US, "%.5f", slPrice)} (-3.0%)",
-                                            color = Color(0xFF00E5FF),
-                                            fontSize = 10.sp
-                                        )
+                            Column(Modifier.fillMaxWidth().padding(11.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                        LiveCoinIcon(symbol = p.symbol, logoMap = logoMap)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(p.symbol.ifBlank { "ADA/INR" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Surface(color = sideCol.copy(alpha = 0.16f), shape = RoundedCornerShape(4.dp)) {
+                                                    Text(p.side.uppercase(Locale.US), color = sideCol, fontWeight = FontWeight.Bold, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                                }
+                                                if (p.exchange.isNotBlank()) {
+                                                    Surface(color = Color(0xFF1E2636), shape = RoundedCornerShape(4.dp)) {
+                                                        Text(p.exchange.uppercase(Locale.US), color = Color(0xFF90A4AE), fontWeight = FontWeight.SemiBold, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Surface(color = pnlCol.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
+                                        Text(String.format(Locale.US, "%+.4f (%+.2f%%)", p.unrealizedPnl, liveMovePct), color = pnlCol, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                     }
                                 }
-                                Text(
-                                    String.format(Locale.US, "%+.4f (%+.2f%%)", p.unrealizedPnl, liveMovePct),
-                                    color = if (p.unrealizedPnl >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        chartTrade = BotTrade(
-                                            symbol = p.symbol,
-                                            type = p.side,
-                                            entryPrice = p.entryPrice,
-                                            exitPrice = p.markPrice,
-                                            quantity = p.quantity,
-                                            profitLoss = p.unrealizedPnl,
-                                            status = "OPEN",
-                                            time = "LIVE",
-                                            exchange = ordExLabel
-                                        )
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Text("📈 Live Chart", fontSize = 11.sp, color = Color(0xFF00E5FF))
+                                Spacer(Modifier.height(8.dp))
+                                Surface(Modifier.fillMaxWidth(), color = Color(0xFF0B0F17), shape = RoundedCornerShape(8.dp)) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column {
+                                            Text("QTY", color = Color(0xFF78909C), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(String.format(Locale.US, "%.4f", p.quantity), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("ENTRY", color = Color(0xFF78909C), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(String.format(Locale.US, "%.5f", p.entryPrice), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("MARK", color = Color(0xFF78909C), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(String.format(Locale.US, "%.5f", p.markPrice), color = Color(0xFFFFD54F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Button(
-                                    onClick = { viewModel.manualSellPosition(p.symbol, p.quantity, p.markPrice, p.exchange) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252)),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Text("SELL NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(Modifier.weight(1f), color = Color(0xFF00E676).copy(alpha = 0.10f), shape = RoundedCornerShape(6.dp)) {
+                                        Text("TP ${String.format(Locale.US, "%.5f", tpPrice)} (+${String.format(Locale.US, "%.1f", targetProfitPct)}%)", color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                                    }
+                                    Surface(Modifier.weight(1f), color = Color(0xFFFF5252).copy(alpha = 0.10f), shape = RoundedCornerShape(6.dp)) {
+                                        Text("SL ${String.format(Locale.US, "%.5f", slPrice)} (-3.0%)", color = Color(0xFFFF5252), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { chartTrade = BotTrade(p.symbol, p.side, p.entryPrice, p.markPrice, p.quantity, p.unrealizedPnl, "OPEN", "LIVE", ordExLabel) }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp), modifier = Modifier.weight(1f).height(32.dp)) {
+                                        Text("📈 Live Chart", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
+                                    }
+                                    Button(onClick = { viewModel.manualSellPosition(p.symbol, p.quantity, p.markPrice, p.exchange) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252)), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp), modifier = Modifier.weight(1f).height(32.dp)) {
+                                        Text("SELL NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
                                 }
                             }
                         }
