@@ -971,26 +971,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 val visibleIndicatorStatus = if (previewVisible)
                     "PUBLIC BTCUSD • read-only preview • real scanner status separate"
                     else visiblePipeline.indicatorStatus
-                if (previewVisible) {
-                    Text("Live market feed • AI signal + exchange confirmation",
-                        color = Color(0xFFFFB74D), fontSize = 10.sp)
-                }
-                val indicatorsReady = visibleIndicators.ema9.isFinite() && visibleIndicators.ema9 > 0.0
-                if (!indicatorsReady) {
-                    Text(
-                        "⚠️ Indicator data unavailable / incomplete • signal remains unverified",
-                        color = Color(0xFFFFB74D),
-                        fontSize = 12.sp
-                    )
-                    // HELLO_SIGNAL_DIAGNOSTICS_UI_V1: display-only; never influences orders.
-                    val missingInputs = buildList {
-                        if (!visibleIndicators.ema200.isFinite() || visibleIndicators.ema200 <= 0.0) add("EMA200 missing")
-                        if (!visibleIndicators.atr.isFinite() || visibleIndicators.atr <= 0.0) add("ATR missing")
-                    }.joinToString(" • ")
-                    Text("Signal/AI input blocked: $missingInputs", color = Color(0xFFFFB74D), fontSize = 11.sp)
-                    Text("Candles: ${visiblePipeline.candleStatus}", color = Color.Gray, fontSize = 10.sp)
-                    Text("Source indicators: ${visibleIndicatorStatus.take(150)}", color = Color.Gray, fontSize = 10.sp)
-                }
                 // HELLO_INDIVIDUAL_INDICATOR_VISIBILITY_V1: UI only; never authorizes an order.
                 // Previously the global EMA200/ATR gate hid otherwise calculated indicators.
                 // HELLO_INDICATOR_COMPUTATION_AGE_V1: timestamp comes from calculateIndicators(),
@@ -1022,10 +1002,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 val e200 = vMap["ema200"] ?: visibleIndicators.ema200; val bu = vMap["bollinger_upper"] ?: visibleIndicators.bollingerUpper
                 val bl = vMap["bollinger_lower"] ?: visibleIndicators.bollingerLower; val at = vMap["atr14"] ?: visibleIndicators.atr
                 fun fI(v: Double): String = if (kotlin.math.abs(v) < 0.1) String.format(Locale.US, "%.6f", v) else String.format(Locale.US, "%.4f", v)
-                Text("Runtime pipeline: VPS LIVE • AI-8Tools signal=$vAct", color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                Text("Indicator calculation: VPS LIVE SERVER_MARKET_SIGNAL (15m)", color = Color.Gray, fontSize = 10.sp)
-                Text("Exchange: $exN ($pSym) • Live VPS 24x7 stream verified", color = Color.Gray, fontSize = 10.sp)
-                Text("AI Reason: ${vRsn.take(140)}", color = Color(0xFF00E5FF), fontSize = 10.sp)
+                Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.height(12.dp))
                 IndicatorRow("RSI (14)", if (e9 > 0 && r in 0.0..100.0) String.format(Locale.US, "%.2f", r) else "N/A", if (r < 30) Color(0xFF00E676) else if (r > 70) Color(0xFFFF5252) else Color.Gray)
                 IndicatorRow("MACD", if (e9 > 0 && m.isFinite()) fI(m) else "N/A", if (m > ms) Color(0xFF00E676) else Color(0xFFFF5252))
