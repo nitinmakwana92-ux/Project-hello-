@@ -1271,7 +1271,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     }
 
     if (chartTrade != null) {
-        LivePriceChartDialog(
+        ProLiveChartDialog(
             trade = chartTrade!!,
             currentPriceOf = ::currentPriceOf,
             onDismiss = { chartTrade = null }
