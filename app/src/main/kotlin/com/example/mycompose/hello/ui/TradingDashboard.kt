@@ -1154,32 +1154,28 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
 
                                 .drawBehind {
                                     val r = 9.dp.toPx()
+                                    val sw = 1.8.dp.toPx()
+                                    val half = sw / 2f
                                     val intColors = rgbColors.map { it.toArgb() }.toIntArray()
                                     val shader = SweepGradient(size.width / 2f, size.height / 2f, intColors, null)
                                     val matrix = Matrix().apply { postRotate(rgbAngle, size.width / 2f, size.height / 2f) }
                                     shader.setLocalMatrix(matrix)
                                     val rgbShaderBrush = ShaderBrush(shader)
-                                    // 3D Outer RGB Neon Glow Layer
                                     drawRoundRect(
                                         brush = rgbShaderBrush,
+                                        topLeft = androidx.compose.ui.geometry.Offset(half, half),
+                                        size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
                                         cornerRadius = CornerRadius(r, r),
-                                        alpha = 0.35f,
-                                        style = Stroke(width = 4.5.dp.toPx())
+                                        style = Stroke(width = sw)
                                     )
-                                    // Main Crisp 3D RGB Border
                                     drawRoundRect(
-                                        brush = rgbShaderBrush,
+                                        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)),
+                                        topLeft = androidx.compose.ui.geometry.Offset(sw, sw),
+                                        size = androidx.compose.ui.geometry.Size(size.width - sw * 2f, size.height - sw * 2f),
                                         cornerRadius = CornerRadius(r, r),
-                                        style = Stroke(width = 1.8.dp.toPx())
+                                        style = Stroke(width = 0.7.dp.toPx())
                                     )
-                                    // Top-Left 3D Glass Bevel Highlight
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)),
-                                        cornerRadius = CornerRadius(r, r),
-                                        style = Stroke(width = 0.8.dp.toPx())
-                                    )
-                                }
-                        ) {
+                                }                        ) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
