@@ -49,6 +49,13 @@ class TradingBotService : Service() {
         super.onCreate()
 
         createNotificationChannel()
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ProNitin::BotWakeLock").apply {
+                setReferenceCounted(false)
+                acquire(24 * 60 * 60 * 1000L)
+            }
+        }
         // Do not hold an indefinite PARTIAL_WAKE_LOCK. The foreground service
         // and VPS scheduler own persistence; periodic network work may be deferred
         // by Android instead of keeping the CPU awake continuously.

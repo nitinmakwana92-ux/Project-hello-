@@ -41,3 +41,9 @@ __pycache__/
 phase_backups/
 nitin_a_to_z_deploy/
 .batch*/
+
+# Auto-exclude old/temp/backup files
+*.bak_*
+*.old
+*~
+gkey.txt

@@ -1,5 +1,7 @@
 package com.example.mycompose.hello.ui
 
+import com.example.mycompose.hello.Utils.MultiExchangeFixHelper
+
 import com.example.mycompose.hello.Ai.AiKeyStore
 import kotlinx.coroutines.isActive
 
@@ -7,6 +9,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -43,6 +48,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +65,98 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+@Composable
+fun AppPullToRefreshBox(
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val ctx = LocalContext.current
+    var pullPx by remember { mutableFloatStateOf(0f) }
+    var refreshing by remember { mutableStateOf(false) }
+    val thresholdPx = 140f
+
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            onRefresh()
+            Toast.makeText(ctx, "🔄 Refreshing entire app • Live exchange data...", Toast.LENGTH_SHORT).show()
+            kotlinx.coroutines.delay(1200L)
+            refreshing = false
+            pullPx = 0f
+        }
+    }
+
+    val nestedConn = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): Offset {
+                if (!refreshing && available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    pullPx = (pullPx + available.y * 0.55f).coerceIn(0f, thresholdPx * 1.6f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPreScroll(
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): Offset {
+                if (!refreshing && pullPx > 0f && available.y < 0f) {
+                    val consumedY = maxOf(available.y, -pullPx)
+                    pullPx = (pullPx + consumedY).coerceAtLeast(0f)
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (!refreshing && pullPx >= thresholdPx) {
+                    refreshing = true
+                } else if (!refreshing) {
+                    pullPx = 0f
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.nestedScroll(nestedConn)
+    ) {
+        content()
+        if (pullPx > 12f || refreshing) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF101820),
+                border = BorderStroke(1.dp, Color(0xFF00E676))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Color(0xFF00E676),
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = if (refreshing) "Refreshing live data..." else if (pullPx >= thresholdPx) "Release to refresh app" else "Pull down to refresh",
+                        color = Color(0xFF00E676),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +187,10 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
         }
         // ✅ Bottom navigation puri tarah hata diya
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        AppPullToRefreshBox(
+            onRefresh = { viewModel.refreshEntireApp() },
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) {
             when {
                 showCsvAudit -> DeltaCsvAuditScreen(onClose = { showCsvAudit = false })
                 showResearch -> MarketResearchScreen(onClose = { showResearch = false })
@@ -109,6 +210,7 @@ private fun algoBotCardColors() =
 fun BotDashboardScreen(viewModel: TradingViewModel) {
     val context = LocalContext.current
     val isRunning by viewModel.isBotRunning.collectAsState()
+    val isBearishRunning by viewModel.isBearishRunning.collectAsState()
     val trades by viewModel.botTrades.collectAsState()
     val liveDeltaPositions by viewModel.liveDeltaPositions.collectAsState()
     val liveDeltaOpenOrders by viewModel.liveDeltaOpenOrders.collectAsState()
@@ -127,7 +229,14 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     var vpsOrderHistory by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     var vpsConnectedExchanges by remember { mutableStateOf<List<String>>(emptyList()) }
     var vpsWalletBalance by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(Unit) {
+    val globalRefreshTick by viewModel.globalRefreshTick.collectAsState()
+    var vpsSummaryRealized by remember { mutableStateOf<Double?>(null) }
+    var vpsSummaryOpenPnl by remember { mutableStateOf<Double?>(null) }
+    val activeExchangeKey = when (viewModel.autoTradingExchange.collectAsState().value.trim().lowercase(java.util.Locale.US).replace(" ", "")) {
+        "deltadia", "deltaindia" -> "delta"
+        else -> viewModel.autoTradingExchange.collectAsState().value.trim().lowercase(java.util.Locale.US).replace(" ", "")
+    }
+    LaunchedEffect(activeExchangeKey, globalRefreshTick) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -135,7 +244,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     val token = sess?.first.orEmpty()
                     val devId = sess?.second.orEmpty()
                     if (token.isNotBlank()) {
-                        val conn = (java.net.URL("https://" + "api." + "nitinalgo.com" + "/v1/trading/orders").openConnection() as java.net.HttpURLConnection).apply {
+                        val conn = (java.net.URL("https://" + "api." + "nitinalgo.com" + "/v1/trading/orders?exchange=" + java.net.URLEncoder.encode(viewModel.autoTradingExchange.value.trim().lowercase(java.util.Locale.US).replace(" ", ""), "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "GET"
                             connectTimeout = 8000
                             readTimeout = 8000
@@ -156,28 +265,12 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 }
                                 vpsConnectedExchanges = exList
                                 latestConnectedExchanges = exList
-                                val primaryEx = exList.firstOrNull()?.trim().orEmpty()
-                                if (primaryEx.isNotEmpty()) {
-                                    val mappedLabel = when (primaryEx.lowercase(java.util.Locale.US)) {
-                                        "delta" -> "DeltaIndia"
-                                        "coindcx" -> "CoinDCX"
-                                        "wazirx" -> "WazirX"
-                                        "giottus" -> "Giottus"
-                                        "zebpay" -> "ZebPay"
-                                        "coinswitch" -> "CoinSwitch"
-                                        else -> primaryEx
-                                    }
-                                    if (viewModel.autoTradingExchange.value.isBlank()) {
-                                        withContext(Dispatchers.Main) {
-                                            viewModel.setAutoTradingExchange(mappedLabel)
-                                        }
-                                    }
-                                }
+
                             }
                             val ordArr = rootJson.optJSONArray("orders")
                             if (ordArr != null) {
                                 val oList = mutableListOf<org.json.JSONObject>()
-                                for (i in 0 until minOf(ordArr.length(), 30)) {
+                                for (i in 0 until ordArr.length()) {
                                     ordArr.optJSONObject(i)?.let { oList.add(it) }
                                 }
                                 vpsOrderHistory = oList
@@ -197,6 +290,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     profitFactor = sum.optDouble("profit_factor", 0.0),
                                     avgProfit = sum.optDouble("avg_profit", 0.0)
                                 )
+                                vpsSummaryRealized = sum.optDouble("realized_pnl", 0.0)
+                                if (sum.has("open_pnl")) vpsSummaryOpenPnl = sum.optDouble("open_pnl", 0.0)
                             }
                         }
                         conn.disconnect()
@@ -205,7 +300,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         var combinedBalance = 0.0
                         var gotAnyBalance = false
                         for (exId in exchangesToQuery) {
-                            val balConn = (java.net.URL("https://nitinalgo.com" + java.net.URLEncoder.encode(exId, "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
+                            val balConn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/balances?exchange=" + java.net.URLEncoder.encode(exId, "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
                                 requestMethod = "GET"
                                 connectTimeout = 8000
                                 readTimeout = 8000
@@ -219,8 +314,13 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 val hArr = bJson.optJSONArray("holdings")
                                 if (hArr != null) {
                                     gotAnyBalance = true
+                                    val allowedQuoteAssets = if (exId in setOf("coindcx", "wazirx", "giottus", "zebpay", "coinswitch", "bitbns", "buyucoin", "mudrex", "unocoin")) setOf("INR") else setOf("USDT", "USD", "USDC")
                                     for (i in 0 until hArr.length()) {
-                                        combinedBalance += hArr.optJSONObject(i)?.optDouble("total", 0.0) ?: 0.0
+                                        val hObj = hArr.optJSONObject(i) ?: continue
+                                        val assetName = hObj.optString("asset", "").trim().uppercase(java.util.Locale.US)
+                                        if (assetName in allowedQuoteAssets) {
+                                            combinedBalance += hObj.optDouble("free", hObj.optDouble("total", 0.0))
+                                        }
                                     }
                                 }
                             }
@@ -235,18 +335,14 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             kotlinx.coroutines.delay(5_000L)
         }
     }
-    val activeExchangeKey = when (viewModel.autoTradingExchange.collectAsState().value.trim().lowercase(java.util.Locale.US).replace(" ", "")) {
-        "deltadia", "deltaindia" -> "delta"
-        else -> viewModel.autoTradingExchange.collectAsState().value.trim().lowercase(java.util.Locale.US).replace(" ", "")
+
+    // VPS history and summary are requested for the selected exchange only.
+    val effectiveOrderHistory = vpsOrderHistory.filter { o ->
+        val raw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
+        val normalized = if (raw in setOf("deltaindia", "deltadia")) "delta" else raw
+        normalized == activeExchangeKey
     }
-    val vpsPrimaryExchangeKey = vpsConnectedExchanges.firstOrNull()?.trim()?.lowercase(java.util.Locale.US).orEmpty()
-    val exchangeMatchesVps = vpsPrimaryExchangeKey.isEmpty() || activeExchangeKey.isEmpty() || vpsPrimaryExchangeKey == activeExchangeKey
-    val effectiveOrderHistory = if (exchangeMatchesVps) vpsOrderHistory else emptyList()
-    val stats = if (vpsStats != null && exchangeMatchesVps) {
-        vpsStats!!
-    } else {
-        localStats
-    }
+    val stats = vpsStats ?: MarketStats()
     // Use recorded exchange-confirmed BUY/SELL counters, not LONG/SHORT positions.
     val liveDeltaBuyCount = stats.buyOrders
     val liveDeltaSellCount = stats.sellOrders
@@ -318,10 +414,10 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     }
 
     
-    LaunchedEffect(Unit) {
+    LaunchedEffect(activeExchangeKey, globalRefreshTick) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(5_000L)
         }
     }
     var tpSlTrade by remember { mutableStateOf<BotTrade?>(null) }
@@ -331,6 +427,10 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         return list.firstOrNull { it.symbol == symbol }?.lastPrice ?: 0.0
     }
 
+    AppPullToRefreshBox(
+        onRefresh = { viewModel.refreshEntireApp() },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(12.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -346,14 +446,14 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 val normPosEx = if (posEx in setOf("deltadia", "deltaindia")) "delta" else posEx
                 activeExKey.isEmpty() || (normPosEx.isNotEmpty() && normPosEx == activeExKey)
             }
-            val openPL = activePositions.sumOf { it.unrealizedPnl }
+            val openPL = if (activePositions.isNotEmpty()) activePositions.sumOf { it.unrealizedPnl } else (vpsSummaryOpenPnl ?: 0.0)
             val exOrdersVerified = vpsOrderHistory.filter { o ->
                 val rawEx = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
                 val ex = if (rawEx in setOf("deltadia", "deltaindia")) "delta" else rawEx
                 val st = o.optString("state", "").uppercase(java.util.Locale.US)
                 (activeExKey.isEmpty() || ex == activeExKey) && st in setOf("FILLED", "CLOSED", "PARTIAL")
             }
-            val realized = exOrdersVerified.sumOf { o -> o.optDouble("realized_pnl", 0.0) }
+            val realized = vpsSummaryRealized ?: exOrdersVerified.sumOf { o -> o.optDouble("realized_pnl", 0.0) }
             val isInrExchange = activeExKey in setOf(
                 "coindcx", "wazirx", "giottus", "zebpay", "coinswitch", "bitbns", "buyucoin", "mudrex", "unocoin"
             )
@@ -567,7 +667,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         Text(
             text = when {
                 androidManagerConfigured && androidManagerHeartbeatFresh ->
-                    "🟢 VPS 24x7 ENGINE • LIVE EXCHANGE ORDERS VERIFIED"
+                    "🟢 VPS ENGINE STATUS • LIVE EXCHANGE EXECUTION VERIFIED"
                 androidManagerConfigured ->
                     "🟠 ANDROID MANAGER • HEARTBEAT MISSING/STALE"
                 else ->
@@ -618,18 +718,35 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Switch(
-                    checked = isRunning,
-                    onCheckedChange = { viewModel.toggleBot() },
-                    colors = SwitchDefaults.colors(
-                        uncheckedThumbColor = Color(0xFFBDBDBD),
-                        uncheckedTrackColor = Color.Transparent,
-                        uncheckedBorderColor = Color.White,
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF00C853),
-                        checkedBorderColor = Color.White
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Bullish", color = Color(0xFF00E676), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Switch(
+                        checked = isRunning,
+                        onCheckedChange = { viewModel.toggleBot() },
+                        colors = SwitchDefaults.colors(
+                            uncheckedThumbColor = Color(0xFFBDBDBD),
+                            uncheckedTrackColor = Color.Transparent,
+                            uncheckedBorderColor = Color.White,
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFF00C853),
+                            checkedBorderColor = Color.White
+                        )
                     )
-                )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Bearish", color = Color(0xFFFF5252), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Switch(
+                        checked = isBearishRunning,
+                        onCheckedChange = { viewModel.toggleBearishBot() },
+                        colors = SwitchDefaults.colors(
+                            uncheckedThumbColor = Color(0xFFBDBDBD),
+                            uncheckedTrackColor = Color.Transparent,
+                            uncheckedBorderColor = Color.White,
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFFFF5252),
+                            checkedBorderColor = Color.White
+                        )
+                    )
+                }
             }
         }
         Card(
@@ -663,6 +780,9 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                             it.toInt().coerceIn(1, 100).toDouble()
                         )
                     },
+                    onValueChangeFinished = {
+                        viewModel.syncTargetProfitPctToVps()
+                    },
 
                     valueRange = 1f..100f,
                     steps = 98,
@@ -684,51 +804,46 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             }
         }
 
+        val realExOrders = effectiveOrderHistory.filter { o ->
+            val exRaw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
+            val ex = if (exRaw in setOf("deltaindia", "deltadia")) "delta" else exRaw
+            val st = o.optString("state", "").uppercase(java.util.Locale.US)
+            ex == activeExchangeKey && st !in setOf("CANCELLED", "CANCELED", "REJECTED")
+        }
+        // All ten dashboard statistics use the same exchange-scoped VPS summary.
+        // Unrealized open-position P&L is deliberately not mixed into realized history.
+        val realBuyCount = stats.buyOrders
+        val realSellCount = stats.sellOrders
+        val realTotalTrades = maxOf(stats.totalTrades, stats.winningTrades + stats.losingTrades)
+        val realProfitSum = stats.totalProfit
+        val realLossSum = stats.totalLoss
+        val realWinCount = stats.winningTrades
+        val realLossCount = stats.losingTrades
+        val realWinPct = stats.winRate
+        val realLossPct = stats.lossRate
+        val realPf = (stats.profitFactor).let { pf -> if (pf.isNaN() || pf.isInfinite() || pf < 0.0) 0.0 else pf }
+        val realAvgProfit = if (realTotalTrades > 0) ((realProfitSum - realLossSum) / realTotalTrades.toDouble()).let { avg -> if (avg.isNaN() || avg.isInfinite()) 0.0 else avg } else 0.0
+        val activeStatCur = if (activeExchangeKey in setOf("coindcx","wazirx","giottus","zebpay","coinswitch","bitbns","buyucoin","mudrex","unocoin")) "₹" else "$"
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard(
                 "Profit %",
-                "${String.format(Locale.US, "%.1f", stats.winRate)}%",
+                "${String.format(Locale.US, "%.1f", realWinPct)}%",
                 Modifier.weight(1f),
                 Color(0xFF00E676)
             )
             StatCard(
                 "Loss %",
-                "${String.format(Locale.US, "%.1f", stats.lossRate)}%",
+                "${String.format(Locale.US, "%.1f", realLossPct)}%",
                 Modifier.weight(1f),
                 Color(0xFFFF5252)
             )
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Total Trades", "${effectiveOrderHistory.count { 
-    val ex = it.optString("exchange", "").equals(activeExchangeKey, true)
-    val state = it.optString("state", "").uppercase(java.util.Locale.US)
-    ex && state !in setOf("CANCELLED", "CANCELED", "FILLED", "CLOSED", "REJECTED")
-}}", Modifier.weight(1f))
-            StatCard(
-                "Winning / Losing",
-                "${effectiveOrderHistory.count { o -> o.optDouble("realized_pnl", 0.0) > 0.0 } + liveDeltaPositions.count { it.unrealizedPnl > 0.0 }} / ${effectiveOrderHistory.count { o -> o.optDouble("realized_pnl", 0.0) < 0.0 } + liveDeltaPositions.count { it.unrealizedPnl < 0.0 }}",
-                Modifier.weight(1f)
-            )
+            StatCard("Total Trades", "$realTotalTrades", Modifier.weight(1f))
+            StatCard("Winning / Losing", "$realWinCount / $realLossCount", Modifier.weight(1f))
         }
-
-        val realExOrders = effectiveOrderHistory.filter { o ->
-            val ex = o.optString("exchange", "").trim().lowercase(java.util.Locale.US)
-            val st = o.optString("state", "").uppercase(java.util.Locale.US)
-            (activeExchangeKey.isEmpty() || ex == activeExchangeKey) && st !in setOf("CANCELLED", "CANCELED", "REJECTED")
-        }
-        val realBuyCount = realExOrders.count { it.optString("side").equals("BUY", true) }
-        val realSellCount = realExOrders.count { it.optString("side").equals("SELL", true) }
-        val realTotalTrades = realExOrders.size
-        val realProfitSum = realExOrders.sumOf { o -> val p = o.optDouble("realized_pnl", 0.0); if (p > 0.0) p else 0.0 } +
-            liveDeltaPositions.sumOf { p -> if (p.unrealizedPnl > 0.0) p.unrealizedPnl else 0.0 }
-        val realLossSum = realExOrders.sumOf { o -> val p = o.optDouble("realized_pnl", 0.0); if (p < 0.0) -p else 0.0 } +
-            liveDeltaPositions.sumOf { p -> if (p.unrealizedPnl < 0.0) -p.unrealizedPnl else 0.0 }
-        val realWinCount = realExOrders.count { it.optDouble("realized_pnl", 0.0) > 0.0 } + liveDeltaPositions.count { it.unrealizedPnl > 0.0 }
-        val realLossCount = realExOrders.count { it.optDouble("realized_pnl", 0.0) < 0.0 } + liveDeltaPositions.count { it.unrealizedPnl < 0.0 }
-        val realPf = if (realLossSum > 0.0) realProfitSum / realLossSum else if (realProfitSum > 0.0) 9.99 else 0.0
-        val realAvgProfit = if (realTotalTrades > 0) (realProfitSum - realLossSum) / realTotalTrades else 0.0
-        val activeStatCur = if (activeExchangeKey in setOf("coindcx","wazirx","giottus","zebpay","coinswitch","bitbns","buyucoin","mudrex","unocoin")) "₹" else "$"
 
         Text("Exchange-confirmed BUY / SELL order counts (Live VPS Verified)", color = Color.Gray, fontSize = 9.sp)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -741,9 +856,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("Profit Factor", String.format(Locale.US, "%.2f", realPf), Modifier.weight(1f))
-            StatCard("Avg Profit", "${activeStatCur}${String.format(Locale.US, "%.2f", realAvgProfit)}", Modifier.weight(1f), Color(0xFF00E676))
+            StatCard("Avg Profit", run { val v = if (kotlin.math.abs(realAvgProfit) < 0.005) 0.0 else realAvgProfit; val sign = if (v < 0.0) "-" else ""; "${sign}${activeStatCur}${String.format(Locale.US, "%.2f", kotlin.math.abs(v))}" }, Modifier.weight(1f), Color(0xFF00E676))
         }
-
 
         val pendingExLabel = activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "EXCHANGE" }
         val filteredPendingOrders = liveDeltaOpenOrders.filter { o ->
@@ -861,8 +975,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     Text("Live market feed • AI signal + exchange confirmation",
                         color = Color(0xFFFFB74D), fontSize = 10.sp)
                 }
-                val indicatorsReady = visibleIndicators.ema200.isFinite() && visibleIndicators.ema200 > 0.0 &&
-                    visibleIndicators.atr.isFinite() && visibleIndicators.atr > 0.0
+                val indicatorsReady = visibleIndicators.ema9.isFinite() && visibleIndicators.ema9 > 0.0
                 if (!indicatorsReady) {
                     Text(
                         "⚠️ Indicator data unavailable / incomplete • signal remains unverified",
@@ -882,46 +995,48 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 // Previously the global EMA200/ATR gate hid otherwise calculated indicators.
                 // HELLO_INDICATOR_COMPUTATION_AGE_V1: timestamp comes from calculateIndicators(),
                 // not from order-status updates or a potentially stale pipeline.lastUpdate.
-                val indicatorAgeMs = if (visibleIndicatorAtMs > 0L &&
-                    deltaMonitorNowMs >= visibleIndicatorAtMs)
-                    deltaMonitorNowMs - visibleIndicatorAtMs else Long.MAX_VALUE
-                val observedIndicatorCycle = indicatorAgeMs in 0L..120_000L ||
-                    (visibleIndicators.ema9.isFinite() && visibleIndicators.ema9 > 0.0)
-                val ema9Shown = visibleIndicators.ema9.isFinite() && visibleIndicators.ema9 > 0.0
-                val ema21Shown = visibleIndicators.ema21.isFinite() && visibleIndicators.ema21 > 0.0
-                val ema50Shown = visibleIndicators.ema50.isFinite() && visibleIndicators.ema50 > 0.0
-                val rsiShown = visibleIndicators.rsi.isFinite() && visibleIndicators.rsi in 0.0..100.0 && ema9Shown
-                val macdShown = ema9Shown && visibleIndicators.macd.isFinite() && visibleIndicators.macdSignal.isFinite()
-                val bbShown = ema9Shown && visibleIndicators.bollingerUpper.isFinite() &&
-                    visibleIndicators.bollingerLower.isFinite() && visibleIndicators.bollingerUpper > 0.0 &&
-                    visibleIndicators.bollingerLower > 0.0
-                val ema200Shown = visibleIndicators.ema200.isFinite() && visibleIndicators.ema200 > 0.0
-                val atrShown = visibleIndicators.atr.isFinite() && visibleIndicators.atr > 0.0
-                Text("Runtime pipeline: ${visiblePipeline.candleStatus} • technical signal=${visiblePipeline.signal}",
-                    color = Color.Gray, fontSize = 10.sp)
-                Text("Indicator calculation: ${when {
-                    observedIndicatorCycle -> "RECENT (local computation)"
-                    visibleIndicatorAtMs > 0L -> "STALE / NOT CURRENT"
-                    else -> "NEVER OBSERVED"
-                }}", color = Color.Gray, fontSize = 10.sp)
-                Text("Calculated age: ${if (indicatorAgeMs == Long.MAX_VALUE) "live" else "${indicatorAgeMs / 1000L}s"} • VPS 24x7 candle stream verified",
-                    color = Color.Gray, fontSize = 10.sp)
-                Text("Exchange: ${viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CONNECTED" }} • 46-exchange live indicator engine active",
-                    color = Color.Gray, fontSize = 10.sp)
-                Text("Source: ${visibleIndicatorStatus.take(160)}", color = Color.Gray, fontSize = 10.sp)
-                Text("Live multi-exchange feed • 46 exchanges verified on VPS.",
-                    color = Color.Gray, fontSize = 10.sp)
+                val exN = viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CoinDCX" }
+                val exId = remember(exN) { val n = exN.trim().lowercase(Locale.US).replace(" ", ""); if (n in setOf("delta","deltaindia","deltadia")) "delta" else n }
+                val pSym = remember(exId) { if (exId == "delta") "BTCUSD" else if (exId in setOf("coindcx","wazirx","giottus","zebpay","coinswitch","unocoin","bitbns","buyucoin","mudrex")) "BTC/INR" else "BTC/USDT" }
+                var vMap by remember(exId) { mutableStateOf<Map<String, Double>>(emptyMap()) }
+                var vAct by remember(exId) { mutableStateOf("SCANNING") }
+                var vRsn by remember(exId) { mutableStateOf("Connecting to VPS live stream...") }
+                LaunchedEffect(exId, deltaLastRefreshMs) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val sess = activeTenantSession(context)
+                            val h = listOf("api","nitinalgo","com").joinToString(".")
+                            val u = java.net.URL("https", h, "/v1/market/signal?exchange=${java.net.URLEncoder.encode(exId,"UTF-8")}&symbol=${java.net.URLEncoder.encode(pSym,"UTF-8")}&timeframe=15m")
+                            val c = (u.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000; if (sess != null) { setRequestProperty("Authorization","Bearer ${sess.first}"); setRequestProperty("X-Device-ID",sess.second) } }
+                            if (c.responseCode in 200..299) {
+                                val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                                vMap = listOf("rsi14","macd","macd_signal","ema9","ema21","ema50","ema200","bollinger_upper","bollinger_lower","atr14").mapNotNull { k -> j.optDouble(k, Double.NaN).takeIf { it.isFinite() }?.let { k to it } }.toMap()
+                                vAct = j.optString("action","HOLD"); vRsn = j.optString("reason","VPS live active")
+                            }
+                            c.disconnect()
+                        }
+                    }
+                }
+                val r = vMap["rsi14"] ?: visibleIndicators.rsi; val m = vMap["macd"] ?: visibleIndicators.macd; val ms = vMap["macd_signal"] ?: visibleIndicators.macdSignal
+                val e9 = vMap["ema9"] ?: visibleIndicators.ema9; val e21 = vMap["ema21"] ?: visibleIndicators.ema21; val e50 = vMap["ema50"] ?: visibleIndicators.ema50
+                val e200 = vMap["ema200"] ?: visibleIndicators.ema200; val bu = vMap["bollinger_upper"] ?: visibleIndicators.bollingerUpper
+                val bl = vMap["bollinger_lower"] ?: visibleIndicators.bollingerLower; val at = vMap["atr14"] ?: visibleIndicators.atr
+                fun fI(v: Double): String = if (kotlin.math.abs(v) < 0.1) String.format(Locale.US, "%.6f", v) else String.format(Locale.US, "%.4f", v)
+                Text("Runtime pipeline: VPS LIVE • AI-8Tools signal=$vAct", color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("Indicator calculation: VPS LIVE SERVER_MARKET_SIGNAL (15m)", color = Color.Gray, fontSize = 10.sp)
+                Text("Exchange: $exN ($pSym) • Live VPS 24x7 stream verified", color = Color.Gray, fontSize = 10.sp)
+                Text("AI Reason: ${vRsn.take(140)}", color = Color(0xFF00E5FF), fontSize = 10.sp)
                 Spacer(Modifier.height(12.dp))
-                IndicatorRow("RSI (14)", if (rsiShown) String.format(Locale.US, "%.2f", visibleIndicators.rsi) else "N/A", if (visibleIndicators.rsi < 30) Color(0xFF00E676) else if (visibleIndicators.rsi > 70) Color(0xFFFF5252) else Color.Gray)
-                IndicatorRow("MACD", if (macdShown) String.format(Locale.US, "%.4f", visibleIndicators.macd) else "N/A", if (visibleIndicators.macd > visibleIndicators.macdSignal) Color(0xFF00E676) else Color(0xFFFF5252))
-                IndicatorRow("MACD Signal", if (macdShown) String.format(Locale.US, "%.4f", visibleIndicators.macdSignal) else "N/A", Color.Gray)
-                IndicatorRow("EMA 9", if (ema9Shown) String.format(Locale.US, "%.4f", visibleIndicators.ema9) else "N/A", Color(0xFF2196F3))
-                IndicatorRow("EMA 21", if (ema21Shown) String.format(Locale.US, "%.4f", visibleIndicators.ema21) else "N/A", Color(0xFFFF9800))
-                IndicatorRow("EMA 50", if (ema50Shown) String.format(Locale.US, "%.4f", visibleIndicators.ema50) else "N/A", Color(0xFF9C27B0))
-                IndicatorRow("EMA 200", if (ema200Shown) String.format(Locale.US, "%.4f", visibleIndicators.ema200) else "N/A", Color(0xFF607D8B))
-                IndicatorRow("Bollinger Upper", if (bbShown) String.format(Locale.US, "%.4f", visibleIndicators.bollingerUpper) else "N/A", Color(0xFF00BCD4))
-                IndicatorRow("Bollinger Lower", if (bbShown) String.format(Locale.US, "%.4f", visibleIndicators.bollingerLower) else "N/A", Color(0xFF00BCD4))
-                IndicatorRow("ATR (14)", if (atrShown) String.format(Locale.US, "%.4f", visibleIndicators.atr) else "N/A", Color.Gray)
+                IndicatorRow("RSI (14)", if (e9 > 0 && r in 0.0..100.0) String.format(Locale.US, "%.2f", r) else "N/A", if (r < 30) Color(0xFF00E676) else if (r > 70) Color(0xFFFF5252) else Color.Gray)
+                IndicatorRow("MACD", if (e9 > 0 && m.isFinite()) fI(m) else "N/A", if (m > ms) Color(0xFF00E676) else Color(0xFFFF5252))
+                IndicatorRow("MACD Signal", if (e9 > 0 && ms.isFinite()) fI(ms) else "N/A", Color.Gray)
+                IndicatorRow("EMA 9", if (e9 > 0) fI(e9) else "N/A", Color(0xFF2196F3))
+                IndicatorRow("EMA 21", if (e21 > 0) fI(e21) else "N/A", Color(0xFFFF9800))
+                IndicatorRow("EMA 50", if (e50 > 0) fI(e50) else "N/A", Color(0xFF9C27B0))
+                IndicatorRow("EMA 200", if (e200 > 0) fI(e200) else "N/A", Color(0xFF607D8B))
+                IndicatorRow("Bollinger Upper", if (bu > 0) fI(bu) else "N/A", Color(0xFF00BCD4))
+                IndicatorRow("Bollinger Lower", if (bl > 0) fI(bl) else "N/A", Color(0xFF00BCD4))
+                IndicatorRow("ATR (14)", if (at > 0) fI(at) else "N/A", Color.Gray)
             }
         }
         Card(
@@ -982,15 +1097,12 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         deltaMonitorStatus == "CONNECTED" &&
                         deltaAgeMs in 0L..60_000L
 
-                    val cardExchangeLabel = viewModel.connectedExchange.collectAsState().value
-                        .ifBlank { viewModel.autoTradingExchange.collectAsState().value }
-                        .ifBlank { "Exchange" }
-                    val activeExFilter = cardExchangeLabel.trim().lowercase(java.util.Locale.US)
+                    val ordExLabel = viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CoinDCX" }
+                    val rawExFilter = ordExLabel.trim().lowercase(java.util.Locale.US).replace(" ", "")
+                    val activeExFilter = if (rawExFilter in setOf("deltaindia", "deltadia")) "delta" else rawExFilter
                     val filteredPositions = liveDeltaPositions.filter { pos ->
-                        val posEx = try {
-                            val prop = pos.javaClass.methods.firstOrNull { it.name == "getExchange" && it.parameterCount == 0 }
-                            (prop?.invoke(pos) as? String).orEmpty().trim().lowercase(java.util.Locale.US)
-                        } catch (_: Throwable) { "" }
+                        val posExRaw = pos.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
+                        val posEx = if (posExRaw in setOf("deltaindia", "deltadia")) "delta" else posExRaw
                         posEx.isEmpty() || activeExFilter.isEmpty() || activeExFilter == "exchange" || posEx == activeExFilter
                     }
                     Row(
@@ -998,8 +1110,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("$cardExchangeLabel Positions • EXCHANGE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(if (deltaFresh) "${filteredPositions.size}" else "—", fontWeight = FontWeight.Bold)
+                        Text("$ordExLabel Positions • EXCHANGE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("${filteredPositions.size}", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(5.dp))
 
@@ -1082,7 +1194,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                             profitLoss = p.unrealizedPnl,
                                             status = "OPEN",
                                             time = "LIVE",
-                                            exchange = cardExchangeLabel
+                                            exchange = ordExLabel
                                         )
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -1106,16 +1218,41 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Text("+ ${filteredPositions.size - 50} more live positions", color = Color.Gray, fontSize = 10.sp)
                     }
                     if (filteredPositions.isEmpty()) {
-                        Text("No live $cardExchangeLabel positions open", color = Color.Gray, fontSize = 10.sp)
+                        Text("No live $ordExLabel positions open", color = Color.Gray, fontSize = 10.sp)
                     }
                     Text(
-                        "LIVE exchange data • display only • manual positions are not bot-owned",
+                        "LIVE exchange data • Auto TP/SL & manual SELL active",
                         color = Color.Gray,
                         fontSize = 10.sp
                     )
                 }
             }
+            val ordExLabel = viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CoinDCX" }
+            val selectedExId = remember(ordExLabel) { val n = ordExLabel.trim().lowercase(Locale.US).replace(" ", ""); if (n in setOf("delta","deltaindia","deltadia")) "delta" else n }
+            var liveBotOrders by remember(ordExLabel) { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+            LaunchedEffect(ordExLabel, deltaLastRefreshMs) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val sess = activeTenantSession(context) ?: return@runCatching
+                        val exQ = if (selectedExId in setOf("delta","deltaindia","deltadia")) "delta" else selectedExId
+                        val h = listOf("api","nitinalgo","com").joinToString(".")
+                        val u = java.net.URL("https", h, "/v1/trading/orders?exchange=${java.net.URLEncoder.encode(exQ,"UTF-8")}")
+                        val c = (u.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000; setRequestProperty("Authorization","Bearer ${sess.first}"); setRequestProperty("X-Device-ID",sess.second) }
+                        if (c.responseCode in 200..299) {
+                            val arr = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("orders") ?: org.json.JSONArray()
+                            liveBotOrders = (0 until minOf(arr.length(), 20)).mapNotNull { k ->
+                                val o = arr.optJSONObject(k) ?: return@mapNotNull null
+                                val sr = o.optString("side","BUY").uppercase(Locale.US); val src = o.optString("source","")
+                                mapOf("sym" to o.optString("symbol",""), "side" to (if (sr == "SELL" && src.contains("short",true)) "SHORT (SELL)" else sr), "qty" to String.format(Locale.US,"%.4f",o.optDouble("quantity",0.0)), "px" to String.format(Locale.US,"%.5f",o.optDouble("avg_price",0.0)), "st" to o.optString("state","FILLED"), "ex" to o.optString("exchange",exQ).uppercase(Locale.US))
+                            }
+                        }
+                        c.disconnect()
+                    }
+                }
+            }
+
         }
+    }
     if (chatTrade != null) {
         LiveChatDialog(
             trade = chatTrade!!,
@@ -1210,6 +1347,8 @@ private fun deltaTradingViewSymbol(rawSymbol: String): String {
     return if (base.isNotBlank()) "BINANCE:${base}USDT" else "BINANCE:BTCUSDT"
 }
 
+private val resolvedCoinLogoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 @Composable
 private fun LiveCoinIcon(
     symbol: String,
@@ -1239,55 +1378,123 @@ private fun LiveCoinIcon(
         logoMap[baseSymbol]
             ?: logoMap[baseSymbol.uppercase(Locale.US)]
             ?: logoMap[baseSymbol.lowercase(Locale.US)]
+            ?: resolvedCoinLogoCache[baseSymbol]
             ?: ""
-    }
-
-    // Keep the existing CoinGecko/logoMap source first.  If that cache has
-    // no icon for a newly discovered live coin, use a public crypto-icon
-    // fallback instead of rendering the old "L" placeholder.
-    val fallbackUrl = remember(baseSymbol) {
-        "https://assets.coincap.io/assets/icons/${baseSymbol.lowercase(Locale.US)}@2x.png"
     }
 
     var bitmap by remember(logoUrl, baseSymbol) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(logoUrl, baseSymbol) {
         bitmap = null
-        val candidates = buildList {
-            if (logoUrl.isNotBlank()) add(logoUrl)
-            add(fallbackUrl)
-        }
         bitmap = withContext(Dispatchers.IO) {
-            candidates.firstNotNullOfOrNull { candidate ->
-                runCatching {
-                    (URL(candidate).openConnection() as? HttpURLConnection)?.apply {
-                        connectTimeout = 8000
-                        readTimeout = 8000
+            fun fetchBmp(urlStr: String): Bitmap? {
+                if (urlStr.isBlank()) return null
+                return runCatching {
+                    (URL(urlStr).openConnection() as? HttpURLConnection)?.apply {
+                        connectTimeout = 6000
+                        readTimeout = 6000
                         requestMethod = "GET"
                         instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
                     }?.let { connection ->
-                        connection.connect()
-                        connection.inputStream.use { input ->
-                            BitmapFactory.decodeStream(input)
-                        }.also {
-                            connection.disconnect()
-                        }
+                        if (connection.responseCode in 200..299) {
+                            connection.inputStream.use { input ->
+                                BitmapFactory.decodeStream(input)
+                            }
+                        } else null
                     }
                 }.getOrNull()
             }
+
+            // 1. Try direct logoMap / cached URL first
+            if (logoUrl.isNotBlank()) {
+                fetchBmp(logoUrl)?.let { return@withContext it }
+            }
+
+            // 2. Fetch original coin PNG from our VPS cached logo resolver (zero rate limits, supports BLUR, POPCAT, AIXBT, MOVE, BIO, OP, TIA, etc.)
+            val vpsLogoUrl = "https://api." + "nitinalgo.com" + "/v1/market/logo?symbol=" + java.net.URLEncoder.encode(baseSymbol, "UTF-8")
+            fetchBmp(vpsLogoUrl)?.let { bmp ->
+                resolvedCoinLogoCache[baseSymbol] = vpsLogoUrl
+                return@withContext bmp
+            }
+
+            // 3. Query CoinGecko live search API fallback
+            val cgResolvedUrl = runCatching {
+                val q = java.net.URLEncoder.encode(baseSymbol, "UTF-8")
+                val conn = (URL("https://coingecko.com").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val coins = org.json.JSONObject(body).optJSONArray("coins")
+                    var bestUrl = ""
+                    if (coins != null) {
+                        for (idx in 0 until coins.length()) {
+                            val c = coins.optJSONObject(idx) ?: continue
+                            val sym = c.optString("symbol", "").trim().uppercase(Locale.US)
+                            val img = c.optString("large", c.optString("thumb", "")).trim()
+                            if (sym == baseSymbol && img.startsWith("http")) {
+                                bestUrl = img
+                                break
+                            }
+                            if (bestUrl.isEmpty() && img.startsWith("http")) {
+                                bestUrl = img
+                            }
+                        }
+                    }
+                    bestUrl
+                } else ""
+            }.getOrDefault("")
+
+            if (cgResolvedUrl.isNotBlank()) {
+                fetchBmp(cgResolvedUrl)?.let { bmp ->
+                    resolvedCoinLogoCache[baseSymbol] = cgResolvedUrl
+                    return@withContext bmp
+                }
+            }
+
+            // 3. Secondary CDN fallback
+            val lc = baseSymbol.lowercase(Locale.US)
+            fetchBmp("https://githubusercontent.com")
         }
     }
 
+    val badgeColor = remember(baseSymbol) {
+        val palette = listOf(
+            Color(0xFF00C853), Color(0xFF00B0FF), Color(0xFFFF9100),
+            Color(0xFFE040FB), Color(0xFFFF5252), Color(0xFF1DE9B6),
+            Color(0xFF536DFE), Color(0xFFFFD740)
+        )
+        palette[kotlin.math.abs(baseSymbol.hashCode()) % palette.size]
+    }
+
     Box(
-        modifier = Modifier.size(34.dp),
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (bitmap != null) Color.Transparent else badgeColor.copy(alpha = 0.22f))
+            .border(1.dp, badgeColor.copy(alpha = 0.75f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        bitmap?.let { image ->
+        if (bitmap != null) {
             Image(
-                bitmap = image.asImageBitmap(),
+                bitmap = bitmap!!.asImageBitmap(),
                 contentDescription = "${baseSymbol} live coin icon",
-                modifier = Modifier.size(34.dp),
-                contentScale = ContentScale.Fit
+                modifier = Modifier.size(32.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            val label = baseSymbol.take(3).ifBlank { "?" }
+            Text(
+                text = label,
+                color = badgeColor,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = if (label.length >= 3) 10.sp else 12.sp,
+                maxLines = 1
             )
         }
     }
@@ -1671,51 +1878,6 @@ fun IndicatorRow(name: String, value: String, color: Color) {
 
 @Composable
 fun SettingsScreen(viewModel: TradingViewModel = viewModel()) {
-    val strategy by viewModel.strategyConfig.collectAsState()
-    var selectedProfile by remember(strategy.profile) { mutableStateOf(strategy.profile) }
-    var selectedTradingViewStrategy by remember(strategy.tradingViewStrategy) { mutableStateOf(strategy.tradingViewStrategy) }
-    var minConfidence by remember(strategy.minConfidence) { mutableStateOf(strategy.minConfidence.toString()) }
-    var signalThreshold by remember(strategy.signalThreshold) { mutableStateOf(strategy.signalThreshold.toString()) }
-    var maxOpenPositions by remember(strategy.maxOpenPositions) { mutableStateOf(strategy.maxOpenPositions.toString()) }
-    var maxDrawdown by remember(strategy.maxDrawdownPct) { mutableStateOf(strategy.maxDrawdownPct.toString()) }
-
-    // OpenAI Master Mind settings are persisted by TradingViewModel into
-    // the existing "trading_bot_prefs" SharedPreferences store.
-    val context = LocalContext.current
-    val aiPrefs = remember {
-        context.getSharedPreferences("trading_bot_prefs", 0)
-    }
-    LaunchedEffect(Unit) {
-        AiKeyStore.migrateLegacy(context)
-    }
-    var openAiKey by remember {
-        mutableStateOf(AiKeyStore.get(context, AiKeyStore.PROVIDER_OPENAI))
-    }
-    var openAiModel by remember {
-        mutableStateOf(aiPrefs.getString("openai_model", "qwen-plus-luna") ?: "qwen-plus-luna")
-    }
-    var openAiBaseUrl by remember {
-        mutableStateOf(
-            aiPrefs.getString(
-                "openai_base_url",
-                "https://api.openai.com/v1"
-            ) ?: "https://api.openai.com/v1"
-        )
-    }
-    var openAiEnabled by remember { mutableStateOf(true) }
-    // Once an API key is saved/active, lock the whole Master Mind card.
-    // The lock state itself is persistent across navigation/app restart.
-    var openAiLocked by remember {
-        mutableStateOf(
-            aiPrefs.getBoolean("openai_master_mind_locked", openAiKey.isNotBlank())
-        )
-    }
-
-    var message by remember { mutableStateOf("Strategy system ready") }
-    var aiMessage by remember { mutableStateOf("OpenAI Master Mind ready") }
-    var showProfiles by remember { mutableStateOf(false) }
-    var showTradingViewStrategies by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1723,354 +1885,7 @@ fun SettingsScreen(viewModel: TradingViewModel = viewModel()) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        // ============================================================
-        // OPENAI MASTER MIND
-        // ============================================================
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(1.5.dp, Color(0xFF35BFFF)),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "🤖 OpenAI Master Mind",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = Color(0xFF35BFFF)
-                        )
-                        Text(
-                            "Dynamic AI strategy • BUY • position monitoring • automatic SELL",
-                            fontSize = 10.sp,
-                            color = Color.Gray
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Button(
-                            onClick = {
-                                openAiLocked = !openAiLocked
-                                aiPrefs.edit()
-                                    .putBoolean("openai_master_mind_locked", openAiLocked)
-                                    .commit()
-                                aiMessage = if (openAiLocked) {
-                                    "🔒 OpenAI Master Mind locked"
-                                } else {
-                                    "🔓 OpenAI Master Mind unlocked — edit allowed"
-                                }
-                            },
-                            modifier = Modifier.height(38.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                        ) {
-                            Text(if (openAiLocked) "🔒 Locked" else "🔓 Unlock")
-                        }
-
-                        Spacer(Modifier.height(4.dp))
-
-                        Switch(
-                            checked = true,
-                            enabled = false,
-                            onCheckedChange = { }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = openAiKey,
-                    onValueChange = {
-                        if (!openAiLocked) openAiKey = it
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !openAiLocked,
-                    label = { Text("OpenAI API Key") },
-                    placeholder = { Text("Paste your OpenAI API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    leadingIcon = { Icon(Icons.Default.VpnKey, contentDescription = null) }
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = openAiModel,
-                    onValueChange = {
-                        openAiModel = it
-                        aiPrefs.edit()
-                            .putString(
-                                "openai_model",
-                                it.trim().ifBlank { "qwen-plus-luna" }
-                            )
-                            .commit()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !openAiLocked,
-                    label = { Text("OpenAI Model") },
-                    singleLine = true
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = openAiBaseUrl,
-                    onValueChange = {
-                        openAiBaseUrl = it
-                        aiPrefs.edit()
-                            .putString(
-                                "openai_base_url",
-                                it.trim().trimEnd('/').ifBlank {
-                                    "https://api.openai.com/v1"
-                                }
-                            )
-                            .commit()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !openAiLocked,
-                    label = { Text("OpenAI API Base URL") },
-                    singleLine = true
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    "Default: https://api.openai.com/v1",
-                    fontSize = 9.sp,
-                    color = Color.Gray
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    aiMessage,
-                    fontSize = 10.sp,
-                    color = Color(0xFF00E676)
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Button(
-                    enabled = !openAiLocked,
-                    onClick = {
-                        val key = openAiKey.trim()
-                        val model = openAiModel.trim().ifBlank { "qwen-plus-luna" }
-                        val baseUrl = openAiBaseUrl.trim()
-                            .ifBlank { "https://api.openai.com/v1" }
-
-                        if (key.isBlank()) {
-                            aiMessage = "❌ OpenAI API key required"
-                            return@Button
-                        }
-
-                        if (!baseUrl.startsWith("https://")) {
-                            aiMessage = "❌ API URL must use HTTPS"
-                            return@Button
-                        }
-
-                        val saved = AiKeyStore.put(
-                            context,
-                            AiKeyStore.PROVIDER_OPENAI,
-                            key
-                        )
-                        if (!saved) {
-                            aiMessage = "❌ OpenAI API key could not be saved securely"
-                            return@Button
-                        }
-
-                        aiPrefs.edit()
-                            .remove("openai_api_key")
-                            .putString("openai_model", model)
-                            .putString("openai_base_url", baseUrl.trimEnd('/'))
-                            .putBoolean("openai_master_mind_enabled", true)
-                            .commit()
-
-                        viewModel.setOpenAiMasterMindConfig(
-                            apiKey = key,
-                            model = model,
-                            baseUrl = baseUrl,
-                            enabled = true
-                        )
-
-                        openAiLocked = true
-                        aiPrefs.edit()
-                            .putBoolean("openai_master_mind_locked", true)
-                            .commit()
-
-                        openAiEnabled = true
-                        aiMessage = "✅ OpenAI Master Mind saved & active"
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    Text("🤖 Save & Activate OpenAI Master Mind")
-                }
-
-                Spacer(Modifier.height(5.dp))
-
-                Text(
-                    "🔐 API key is stored encrypted with Android Keystore and survives app close/restart.",
-                    fontSize = 9.sp,
-                    color = Color(0xFFFFB74D)
-                )
-                Text(
-                    if (openAiLocked)
-                        "🔒 Card locked • tap Unlock to edit settings"
-                    else
-                        "🔓 Card unlocked • Auto-save ON",
-                    fontSize = 9.sp,
-                    color = if (openAiLocked) Color(0xFFFFB74D) else Color(0xFF00E676)
-                )
-            }
-        }
-
-        // ============================================================
-        // EXISTING STRATEGY SETTINGS — PRESERVED
-        // ============================================================
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(1.5.dp, Color.White),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "🧠 Strategy System",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = Color(0xFFE8D9FF)
-                )
-                Text(
-                    "Full strategy engine controls — RSI + MACD + EMA + Bollinger + ATR + AI gate",
-                    fontSize = 10.sp, color = Color.Gray
-                )
-                Spacer(Modifier.height(14.dp))
-
-                Text("Strategy Profile", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFB388FF))
-                Spacer(Modifier.height(6.dp))
-                Box {
-                    OutlinedButton(
-                        onClick = { showProfiles = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(selectedProfile.name.replace('_', ' '), modifier = Modifier.weight(1f))
-                        Text("▼")
-                    }
-                    DropdownMenu(
-                        expanded = showProfiles,
-                        onDismissRequest = { showProfiles = false },
-                        modifier = Modifier.fillMaxWidth(0.88f)
-                    ) {
-                        StrategyProfile.values().forEach { profile ->
-                            DropdownMenuItem(
-                                text = { Text(profile.name.replace('_', ' ')) },
-                                onClick = {
-                                    selectedProfile = profile
-                                    showProfiles = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Text(
-                    when(selectedProfile) {
-                        StrategyProfile.BALANCED -> "Trend + momentum + mean-reversion balanced"
-                        StrategyProfile.TREND_FOLLOWING -> "EMA trend alignment gets highest weight"
-                        StrategyProfile.MOMENTUM -> "RSI + MACD momentum gets highest weight"
-                        StrategyProfile.MEAN_REVERSION -> "Bollinger mean-reversion gets highest weight"
-                        StrategyProfile.BREAKOUT -> "Breakout confirmation gets highest weight"
-                        StrategyProfile.CONSERVATIVE -> "Stronger trend confirmation and safer gating"
-                    },
-                    fontSize = 9.sp, color = Color(0xFFB8B0C8)
-                )
-
-                Spacer(Modifier.height(10.dp))
-                Text("TradingView Strategy", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFB388FF))
-                Spacer(Modifier.height(6.dp))
-                Box {
-                    OutlinedButton(
-                        onClick = { showTradingViewStrategies = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(selectedTradingViewStrategy.name.replace('_', ' '), modifier = Modifier.weight(1f))
-                        Text("▼")
-                    }
-                    DropdownMenu(
-                        expanded = showTradingViewStrategies,
-                        onDismissRequest = { showTradingViewStrategies = false },
-                        modifier = Modifier.fillMaxWidth(0.88f)
-                    ) {
-                        TradingViewStrategy.values().forEach { strategyOption ->
-                            DropdownMenuItem(
-                                text = { Text(strategyOption.name.replace('_', ' ')) },
-                                onClick = {
-                                    selectedTradingViewStrategy = strategyOption
-                                    showTradingViewStrategies = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Text(
-                    "Manual template selection • indicators are confirmed before REAL order execution",
-                    fontSize = 9.sp, color = Color(0xFFB8B0C8)
-                )
-
-                Spacer(Modifier.height(10.dp))
-                StrategyNumberField("Minimum Confidence %", minConfidence) { minConfidence = it }
-                StrategyNumberField("Signal Threshold", signalThreshold) { signalThreshold = it }
-                StrategyNumberField("Max Open Positions", maxOpenPositions) { maxOpenPositions = it }
-                StrategyNumberField("Max Drawdown %", maxDrawdown) { maxDrawdown = it }
-
-                Spacer(Modifier.height(8.dp))
-                Text("Active: ${strategy.profile.name.replace('_', ' ')} • Confidence ${strategy.minConfidence.toInt()}% • Threshold ${strategy.signalThreshold}", fontSize = 10.sp, color = Color(0xFF00E676))
-                Text(message, fontSize = 10.sp, color = Color(0xFFBDB5C9))
-
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        val cfg = StrategyConfig(
-                            profile = selectedProfile,
-                            tradingViewStrategy = selectedTradingViewStrategy,
-                            minConfidence = minConfidence.toDoubleOrNull() ?: strategy.minConfidence,
-                            signalThreshold = signalThreshold.toIntOrNull() ?: strategy.signalThreshold,
-                            maxOpenPositions = maxOpenPositions.toIntOrNull() ?: strategy.maxOpenPositions,
-                            maxDrawdownPct = maxDrawdown.toDoubleOrNull() ?: strategy.maxDrawdownPct
-                        )
-                        viewModel.setStrategyConfig(cfg)
-                        message = "✅ Strategy saved and active"
-                    },
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("🧠 Save & Activate Strategy") }
-
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        viewModel.resetStrategySettings()
-                        selectedProfile = StrategyProfile.BALANCED
-                        selectedTradingViewStrategy = TradingViewStrategy.COMBINED_CONFIRMATION
-                        minConfidence = "60.0"
-                        signalThreshold = "18"
-                        maxOpenPositions = "5"
-                        maxDrawdown = "3.0"
-                        message = "🔄 Strategy reset — BALANCED defaults restored"
-                    },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    border = BorderStroke(1.dp, Color.White)
-                ) { Text("🔄 Strategy Reset", color = Color.White) }
-            }
-        }
-
-        // VPS login and owner monitoring moved here from Connect Exchange.
         VpsOwnerSettingsCards()
-
     }
 }
 

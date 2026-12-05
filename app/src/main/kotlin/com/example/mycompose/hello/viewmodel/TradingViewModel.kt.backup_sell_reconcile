@@ -108,7 +108,8 @@ data class LiveDeltaPosition(
     val entryPrice:Double,
     val markPrice:Double,
     val unrealizedPnl:Double,
-    val productId:Long=0L
+    val productId:Long=0L,
+    val exchange:String=""
 )
 
 data class PendingRealOrder(
@@ -505,6 +506,7 @@ private val UNIVERSAL_VPS_ALLOWED_HOSTS = setOf(
  */
 private class UniversalVpsRelayInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+            if (chain.request().url.host.contains("coindcx")) return chain.proceed(chain.request())
         val request = chain.request()
         if (request.url.host !in UNIVERSAL_VPS_ALLOWED_HOSTS) return chain.proceed(request)
         val relayToken = com.example.mycompose.hello.BuildConfig.CLOUD_CLIENT_TOKEN
@@ -985,6 +987,10 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
         }
     }
         
+    private val coindcxDirectClient: okhttp3.OkHttpClient by lazy { okhttp3.OkHttpClient.Builder().build() }
+    private suspend fun coindcxDirectExecute(req: okhttp3.Request): Pair<Int,String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        coindcxDirectClient.newCall(req).execute().use { r -> r.code to (r.body?.string() ?: "") }
+    }
     private suspend fun coinDcx(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
         val market=symbolFor(ProfessionalExchange.COINDCX,r.symbol)
             .removePrefix("B-").removePrefix("I-").replace("_","")
@@ -997,7 +1003,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
             .post(payload.toRequestBody("application/json".toMediaType()))
             .addHeader("X-AUTH-APIKEY",c.apiKey)
             .addHeader("X-AUTH-SIGNATURE",hmacHex(c.secret,payload)).build()
-        val (code,res)=execute(req)
+        val (code,res)=coindcxDirectExecute(req)
         var id=""
         var err=""
         runCatching {
@@ -1159,7 +1165,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
             .addHeader("User-Agent","NitinProTrading/1.0 (Android)")
             .build()
 
-        val (code,res)=execute(req)
+        val (code,res)=coindcxDirectExecute(req)
         val j=try{org.json.JSONObject(res)}catch(_:Exception){null}
         val result=j?.optJSONObject("result")
         val state=result?.optString("state","")?.lowercase(Locale.US).orEmpty()
@@ -1656,7 +1662,7 @@ for (page in 0 until 20) {
                 .addHeader("User-Agent","NitinProTrading/1.0 (Android)")
                 .build()
 
-            val (code,res)=execute(req)
+            val (code,res)=coindcxDirectExecute(req)
             val j=try{org.json.JSONObject(res)}catch(_:Exception){null}
 
             if(code !in 200..299 || j?.optBoolean("success",false)!=true) {
@@ -1745,7 +1751,7 @@ for (page in 0 until 20) {
                 .addHeader("signature",sig)
                 .addHeader("User-Agent","NitinProTrading/1.0 (Android)")
                 .build()
-            val (code,res)=execute(req)
+            val (code,res)=coindcxDirectExecute(req)
             if(code !in 200..299) return emptyList()
             val j=runCatching{org.json.JSONObject(res)}.getOrNull() ?: return emptyList()
             val arr=j.optJSONArray("result") ?: return emptyList()
@@ -1853,11 +1859,11 @@ for (page in 0 until 20) {
             put("timestamp",System.currentTimeMillis())
         }.toString()
         val req=Request.Builder().url("$COINDCX/exchange/v1/orders/status")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .method("GET",body.toRequestBody("application/json".toMediaType()))
             .addHeader("X-AUTH-APIKEY",c.apiKey)
             .addHeader("X-AUTH-SIGNATURE",hmacHex(c.secret,body))
             .build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         if(code !in 200..299 || j==null) return RouterOrderResult(false,"CoinDCX",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=j.optString("status","").lowercase(Locale.US)
@@ -1872,7 +1878,7 @@ for (page in 0 until 20) {
         val p=binanceQuery(listOf("symbol" to  symbol,"orderId" to  id,"timestamp" to  System.currentTimeMillis().toString(),"recvWindow" to "5000"))
         val req=Request.Builder().url("$BINANCE/api/v3/order?$p&signature=${hmacHex(c.secret,p)}")
             .get().addHeader("X-MBX-APIKEY",c.apiKey).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         if(code !in 200..299 || j==null) return RouterOrderResult(false,"Binance",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=j.optString("status","")
@@ -1887,7 +1893,7 @@ for (page in 0 until 20) {
         val q=p.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}
         val req=Request.Builder().url("$WAZIRX/sapi/v1/order?$q&signature=${hmacHex(c.secret,q)}")
             .get().addHeader("X-API-KEY",c.apiKey).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         if(code !in 200..299 || j==null) return RouterOrderResult(false,"WazirX",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=j.optString("status","")
@@ -1904,7 +1910,7 @@ for (page in 0 until 20) {
         val req=Request.Builder().url("$BYBIT/v5/order/realtime?$q").get()
             .addHeader("X-BAPI-API-KEY",c.apiKey).addHeader("X-BAPI-TIMESTAMP",ts)
             .addHeader("X-BAPI-RECV-WINDOW",rw).addHeader("X-BAPI-SIGN",sign).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         val o=j?.optJSONObject("result")?.optJSONArray("list")?.optJSONObject(0)
         if(code !in 200..299 || j==null || o==null) return RouterOrderResult(false,"Bybit",id,status="ERROR",message=okMessage(code,res),raw=res)
@@ -1922,7 +1928,7 @@ for (page in 0 until 20) {
         val req=Request.Builder().url(OKX+path+q).get()
             .addHeader("OK-ACCESS-KEY",c.apiKey).addHeader("OK-ACCESS-SIGN",sign)
             .addHeader("OK-ACCESS-TIMESTAMP",ts).addHeader("OK-ACCESS-PASSPHRASE",c.passphrase).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         val o=j?.optJSONArray("data")?.optJSONObject(0)
         if(code !in 200..299 || j?.optString("code")!="0"|| o==null)
@@ -1939,7 +1945,7 @@ for (page in 0 until 20) {
         val req=Request.Builder().url(BITGET+path+q).get()
             .addHeader("ACCESS-KEY",c.apiKey).addHeader("ACCESS-SIGN",sign)
             .addHeader("ACCESS-TIMESTAMP",ts).addHeader("ACCESS-PASSPHRASE",c.passphrase).addHeader("locale","en-US").build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         val o=j?.optJSONObject("data")
         if(code !in 200..299 || j?.optString("code")!="00000"|| o==null)
@@ -1953,7 +1959,7 @@ for (page in 0 until 20) {
         val q=binanceQuery(listOf("symbol" to  symbol,"orderId" to  id,"recvWindow" to "5000","timestamp" to  System.currentTimeMillis().toString()))
         val req=Request.Builder().url("$MEXC/api/v3/order?$q&signature=${hmacHex(c.secret,q)}").get()
             .addHeader("X-MEXC-APIKEY",c.apiKey).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         if(code !in 200..299 || j==null) return RouterOrderResult(false,"MEXC",id,status="ERROR",message=okMessage(code,res),raw=res)
         val qty=j.optString("executedQty","0").toDoubleOrNull() ?: 0.0
@@ -1966,7 +1972,7 @@ for (page in 0 until 20) {
         val req=Request.Builder().url(KUCOIN+path+q).get()
             .addHeader("KC-API-KEY",c.apiKey).addHeader("KC-API-SIGN",sign).addHeader("KC-API-TIMESTAMP",ts)
             .addHeader("KC-API-PASSPHRASE",pass).addHeader("KC-API-KEY-VERSION","2").build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         val o=j?.optJSONObject("data")
         if(code !in 200..299 || j?.optString("code")!="200000"|| o==null)
@@ -1981,7 +1987,7 @@ for (page in 0 until 20) {
         val path="/api/v4/spot/orders/${enc(id)}"; val q="currency_pair=${enc(symbolFor(ProfessionalExchange.GATE_IO,rawSymbol))}"
         val ts=(System.currentTimeMillis()/1000).toString(); val sign=hmacHex(c.secret,"GET\n$path\n$q\n\n$ts")
         val req=Request.Builder().url("$GATE$path?$q").get().addHeader("KEY",c.apiKey).addHeader("SIGN",sign).addHeader("Timestamp",ts).build()
-        val(code,res)=execute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull()
+        val(code,res)=coindcxDirectExecute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull()
         if(code !in 200..299 || j==null) return RouterOrderResult(false,"Gate.io",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=when(j.optString("status","").lowercase(Locale.US)) {
  "closed","finished"-> if(j.optString("finish_as","").equals("filled",true) || j.optDouble("left",0.0)<=0.0)"filled"else"cancelled"
@@ -1997,7 +2003,7 @@ for (page in 0 until 20) {
         val q="AccessKeyId=${enc(c.apiKey)}&SignatureMethod=HmacSHA256&SignatureVersion=2&Timestamp=${enc(ts)}"
         val pre="GET\napi.huobi.pro\n$path\n$q"; val sig=java.net.URLEncoder.encode(hmacB64(c.secret,pre),"UTF-8")
         val req=Request.Builder().url("$HTX$path?$q&Signature=$sig").get().build()
-        val(code,res)=execute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("data")
+        val(code,res)=coindcxDirectExecute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("data")
         if(code !in 200..299 || j?.optString("status")!="ok"|| o==null)
             return RouterOrderResult(false,"HTX",id,status="ERROR",message=okMessage(code,res),raw=res)
         val state=o.optInt("state",-1)
@@ -2015,7 +2021,7 @@ for (page in 0 until 20) {
         val sign=hmacSha512B64(c.secret,path.toByteArray(Charsets.UTF_8)+hash)
         val req=Request.Builder().url(KRAKEN+path).post(post.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
             .addHeader("API-Key",c.apiKey).addHeader("API-Sign",sign).build()
-        val(code,res)=execute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("result")?.optJSONObject(id)
+        val(code,res)=coindcxDirectExecute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("result")?.optJSONObject(id)
         if(code !in 200..299 || o==null) return RouterOrderResult(false,"Kraken",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=o.optString("status","")
         return confirmedResult("Kraken",id,status,res,o.optDouble("price",0.0),o.optDouble("vol_exec",0.0),o.optDouble("fee",0.0))
@@ -2027,8 +2033,8 @@ for (page in 0 until 20) {
         val params=org.json.JSONObject().apply{put("order_id",id)}
         val sig=hmacHex(c.secret,method+requestId+c.apiKey+"order_id$id"+nonce)
         val body=org.json.JSONObject().apply{put("id",requestId);put("method",method);put("api_key",c.apiKey);put("params",params);put("nonce",nonce);put("sig",sig)}.toString()
-        val req=Request.Builder().url(CCOM).post(body.toRequestBody("application/json".toMediaType())).build()
-        val(code,res)=execute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("result")?.optJSONObject("order")
+        val req=Request.Builder().url(CCOM).method("GET",body.toRequestBody("application/json".toMediaType())).build()
+        val(code,res)=coindcxDirectExecute(req); val j=runCatching{org.json.JSONObject(res)}.getOrNull(); val o=j?.optJSONObject("result")?.optJSONObject("order")
         if(code !in 200..299 || j?.optInt("code",-1)!=0 || o==null)
             return RouterOrderResult(false,"Crypto.com",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=o.optString("status","")
@@ -2040,9 +2046,9 @@ for (page in 0 until 20) {
         val path="/api/v2/auth/r/order/$symbol:$id"
         val nonce=System.currentTimeMillis().toString(); val body="{}"
         val sign=hmac384Hex(c.secret,path+nonce+body)
-        val req=Request.Builder().url("https://api.bitfinex.com$path").post(body.toRequestBody("application/json".toMediaType()))
+        val req=Request.Builder().url("https://api.bitfinex.com$path").method("GET",body.toRequestBody("application/json".toMediaType()))
             .addHeader("bfx-apikey",c.apiKey).addHeader("bfx-nonce",nonce).addHeader("bfx-signature",sign).build()
-        val(code,res)=execute(req); val a=runCatching{org.json.JSONArray(res)}.getOrNull()
+        val(code,res)=coindcxDirectExecute(req); val a=runCatching{org.json.JSONArray(res)}.getOrNull()
         if(code !in 200..299 || a==null || a.length()<18)
             return RouterOrderResult(false,"Bitfinex",id,status="ERROR",message=okMessage(code,res),raw=res)
         val status=a.optString(13,""); val avg=a.optDouble(17,0.0); val amountOrig=abs(a.optDouble(7,0.0)); val amount=abs(a.optDouble(6,0.0))
@@ -2136,7 +2142,7 @@ for (page in 0 until 20) {
                 .addHeader("User-Agent","NitinProTrading/1.0 (Android)")
                 .build()
 
-            val (code,res)=execute(req)
+            val (code,res)=coindcxDirectExecute(req)
             val j=try{org.json.JSONObject(res)}catch(_:Exception){null}
             val result=j?.optJSONObject("result")
             val state=result?.optString("state","cancelled")?.lowercase(Locale.US)
@@ -2168,7 +2174,7 @@ for (page in 0 until 20) {
         val p=mutableListOf("symbol" to  symbol,"side" to  r.side.uppercase(Locale.US),"type" to "MARKET","timestamp" to  System.currentTimeMillis().toString(),"recvWindow" to "5000")
         if(r.side.equals("BUY",true) && r.quoteAmount>0) p +="quoteOrderQty" to  r.quoteAmount.toString() else p +="quantity" to  r.quantity.toString()
         val q=binanceQuery(p); val sig=hmacHex(c.secret,q); val req=Request.Builder().url("$BINANCE/api/v3/order?$q&signature=$sig").post(ByteArray(0).toRequestBody(null)).addHeader("X-MBX-APIKEY",c.apiKey).build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("orderId","") ?:""; val status=j?.optString("status","") ?:""
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("orderId","") ?:""; val status=j?.optString("status","") ?:""
         return RouterOrderResult(code in 200..299,"Binance",id,status,okMessage(code,res),res)
     }
 
@@ -2178,7 +2184,7 @@ for (page in 0 until 20) {
         val side=r.side.lowercase(Locale.US); val p=if(side=="buy") r.price*1.001 else r.price*0.999
         val params=linkedMapOf("symbol" to  symbol,"side" to  side,"type" to "limit","quantity" to  r.quantity.toString(),"price" to  p.toString(),"recvWindow" to "5000","timestamp" to  System.currentTimeMillis().toString(),"clientOrderId" to  r.clientOrderId.take(32))
         val q=params.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}; val sig=hmacHex(c.secret,q); val req=Request.Builder().url("$WAZIRX/sapi/v1/order").post("$q&signature=$sig".toRequestBody("application/x-www-form-urlencoded".toMediaType())).addHeader("X-API-KEY",c.apiKey).build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("id","") ?:""; val status=j?.optString("status","") ?:""
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("id","") ?:""; val status=j?.optString("status","") ?:""
         return RouterOrderResult(code in 200..299,"WazirX",id,status,okMessage(code,res),res)
     }
 
@@ -2197,7 +2203,7 @@ for (page in 0 until 20) {
             val q=query.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}
             val req=Request.Builder().url("$GIOTTUS/api/v1/spot/orders/open?$q&signature=${hmacHex(c.secret,q)}")
                 .get().addHeader("X-GIOTTUS-APIKEY",c.apiKey).build()
-            val(code,res)=execute(req)
+            val(code,res)=coindcxDirectExecute(req)
             if(code in 200..299) {
                 val arr=runCatching{org.json.JSONArray(res)}.getOrNull()
                     ?: runCatching{org.json.JSONObject(res).optJSONArray("data")}.getOrNull()
@@ -2228,7 +2234,7 @@ for (page in 0 until 20) {
         val q=query.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}
         val req=Request.Builder().url("$GIOTTUS/api/v1/spot/trades?$q&signature=${hmacHex(c.secret,q)}")
             .get().addHeader("X-GIOTTUS-APIKEY",c.apiKey).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         if(code in 200..299) {
             val arr=runCatching{org.json.JSONArray(res)}.getOrNull()
                 ?: runCatching{org.json.JSONObject(res).optJSONArray("data")}.getOrNull()
@@ -2264,7 +2270,7 @@ for (page in 0 until 20) {
         val q=query.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}
         val req=Request.Builder().url("$GIOTTUS/api/v1/spot/orders/open?$q&signature=${hmacHex(c.secret,q)}")
             .get().addHeader("X-GIOTTUS-APIKEY",c.apiKey).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         if(code !in 200..299) return RouterOrderResult(false,"Giottus",id,status="ERROR",message=okMessage(code,res),raw=res)
         val arr=runCatching{org.json.JSONArray(res)}.getOrNull()
             ?: runCatching{org.json.JSONObject(res).optJSONArray("data")}.getOrNull()
@@ -2300,7 +2306,7 @@ for (page in 0 until 20) {
             .url("$GIOTTUS/api/v1/spot/order/create?timestamp=$ts&recvWindow=$recv&signature=$sig")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .addHeader("X-GIOTTUS-APIKEY",c.apiKey).addHeader("Content-Type","application/json").build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         if(code !in 200..299) return RouterOrderResult(false,"Giottus",status="REJECTED",message=okMessage(code,res),raw=res)
 
         val orderId=resolveGiottusOrderId(c,symbol,r.side,r.quantity,startedAt)
@@ -2317,8 +2323,8 @@ for (page in 0 until 20) {
     private suspend fun bybit(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
         val body=org.json.JSONObject().apply{put("category","spot");put("symbol",symbolFor(ProfessionalExchange.BYBIT,r.symbol));put("side",if(r.side.equals("BUY",true))"Buy"else"Sell");put("orderType","Market");put("qty",r.quantity.toString());put("orderLinkId",r.clientOrderId.take(36))}.toString()
         val ts=System.currentTimeMillis().toString(); val rw="5000"; val sign=hmacHex(c.secret,ts+c.apiKey+rw+body)
-        val req=Request.Builder().url("$BYBIT/v5/order/create").post(body.toRequestBody("application/json".toMediaType())).addHeader("X-BAPI-API-KEY",c.apiKey).addHeader("X-BAPI-TIMESTAMP",ts).addHeader("X-BAPI-RECV-WINDOW",rw).addHeader("X-BAPI-SIGN",sign).build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optInt("retCode",-1)==0; val id=j?.optJSONObject("result")?.optString("orderId","") ?:""
+        val req=Request.Builder().url("$BYBIT/v5/order/create").method("GET",body.toRequestBody("application/json".toMediaType())).addHeader("X-BAPI-API-KEY",c.apiKey).addHeader("X-BAPI-TIMESTAMP",ts).addHeader("X-BAPI-RECV-WINDOW",rw).addHeader("X-BAPI-SIGN",sign).build()
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optInt("retCode",-1)==0; val id=j?.optJSONObject("result")?.optString("orderId","") ?:""
         return RouterOrderResult(ok,"Bybit",id,"PENDING",j?.optString("retMsg",okMessage(code,res)) ?: okMessage(code,res),res)
     }
 
@@ -2326,8 +2332,8 @@ for (page in 0 until 20) {
     private suspend fun okx(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
         val body=org.json.JSONObject().apply{put("instId",symbolFor(ProfessionalExchange.OKX,r.symbol));put("tdMode","cash");put("side",r.side.lowercase(Locale.US));put("ordType","market");put("sz",r.quantity.toString());put("clOrdId",r.clientOrderId.take(32))}.toString()
         val ts=okxIso(); val path="/api/v5/trade/order"; val sign=hmacB64(c.secret,ts+"POST"+path+body)
-        val req=Request.Builder().url(OKX+path).post(body.toRequestBody("application/json".toMediaType())).addHeader("OK-ACCESS-KEY",c.apiKey).addHeader("OK-ACCESS-SIGN",sign).addHeader("OK-ACCESS-TIMESTAMP",ts).addHeader("OK-ACCESS-PASSPHRASE",c.passphrase).addHeader("Content-Type","application/json").build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optString("code") =="0"; val id=j?.optJSONArray("data")?.optJSONObject(0)?.optString("ordId","") ?:""
+        val req=Request.Builder().url(OKX+path).method("GET",body.toRequestBody("application/json".toMediaType())).addHeader("OK-ACCESS-KEY",c.apiKey).addHeader("OK-ACCESS-SIGN",sign).addHeader("OK-ACCESS-TIMESTAMP",ts).addHeader("OK-ACCESS-PASSPHRASE",c.passphrase).addHeader("Content-Type","application/json").build()
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optString("code") =="0"; val id=j?.optJSONArray("data")?.optJSONObject(0)?.optString("ordId","") ?:""
         return RouterOrderResult(ok,"OKX",id,"PENDING",j?.optString("msg",okMessage(code,res)) ?: okMessage(code,res),res)
     }
 
@@ -2344,11 +2350,11 @@ for (page in 0 until 20) {
         val path="/api/v3/trade/place-order"
         val sign=hmacB64(c.secret,ts+"POST"+path+body)
         val req=Request.Builder().url(BITGET+path)
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .method("GET",body.toRequestBody("application/json".toMediaType()))
             .addHeader("ACCESS-KEY",c.apiKey).addHeader("ACCESS-SIGN",sign)
             .addHeader("ACCESS-TIMESTAMP",ts).addHeader("ACCESS-PASSPHRASE",c.passphrase)
             .addHeader("locale","en-US").addHeader("Content-Type","application/json").build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=try{org.json.JSONObject(res)}catch(_:Exception){null}
         val ok=code in 200..299 && j?.optString("code")=="00000"
         val id=j?.optJSONObject("data")?.optString("orderId","") ?:""
@@ -2359,7 +2365,7 @@ for (page in 0 until 20) {
         val p=linkedMapOf("symbol" to  symbolFor(ProfessionalExchange.MEXC,r.symbol),"side" to  r.side.uppercase(Locale.US),"type" to "MARKET","quantity" to  r.quantity.toString(),"recvWindow" to "5000","timestamp" to  System.currentTimeMillis().toString())
         val q=p.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}; val sig=hmacHex(c.secret,q)
         val req=Request.Builder().url("$MEXC/api/v3/order?$q&signature=$sig").post(ByteArray(0).toRequestBody(null)).addHeader("X-MEXC-APIKEY",c.apiKey).build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("orderId","") ?:""; val status=j?.optString("status","") ?:""
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("orderId","") ?:""; val status=j?.optString("status","") ?:""
         return RouterOrderResult(code in 200..299,"MEXC",id,status,if(code in 200..299)"accepted"else okMessage(code,res),res)
     }
 
@@ -2376,11 +2382,11 @@ for (page in 0 until 20) {
         val sign=hmacB64(c.secret,ts+"POST"+path+body)
         val pass=hmacB64(c.secret,c.passphrase)
         val req=Request.Builder().url(KUCOIN+path)
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .method("GET",body.toRequestBody("application/json".toMediaType()))
             .addHeader("KC-API-KEY",c.apiKey).addHeader("KC-API-SIGN",sign)
             .addHeader("KC-API-TIMESTAMP",ts).addHeader("KC-API-PASSPHRASE",pass)
             .addHeader("KC-API-KEY-VERSION","2").addHeader("Content-Type","application/json").build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val j=try{org.json.JSONObject(res)}catch(_:Exception){null}
         val ok=code in 200..299 && j?.optString("code")=="200000"
         val id=j?.optJSONObject("data")?.optString("orderId","") ?:""
@@ -2389,24 +2395,24 @@ for (page in 0 until 20) {
 
     private suspend fun gate(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
         val path="/api/v4/spot/orders"; val pair=symbolFor(ProfessionalExchange.GATE_IO,r.symbol); val body=org.json.JSONObject().apply{put("currency_pair",pair);put("type","market");put("account","spot");put("side",r.side.lowercase(Locale.US));put("amount",r.quantity.toString());put("text","t-${r.clientOrderId.take(20)}")}.toString(); val ts=(System.currentTimeMillis()/1000).toString(); val bodyHash=sha512Hex(body); val sign=hmacHex(c.secret,"POST\n$path\n\n$bodyHash\n$ts")
-        val req=Request.Builder().url(GATE+path).post(body.toRequestBody("application/json".toMediaType())).addHeader("KEY",c.apiKey).addHeader("SIGN",sign).addHeader("Timestamp",ts).addHeader("Content-Type","application/json").build()
-        val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("id","") ?:""; val status=j?.optString("status","") ?:""
+        val req=Request.Builder().url(GATE+path).method("GET",body.toRequestBody("application/json".toMediaType())).addHeader("KEY",c.apiKey).addHeader("SIGN",sign).addHeader("Timestamp",ts).addHeader("Content-Type","application/json").build()
+        val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val id=j?.optString("id","") ?:""; val status=j?.optString("status","") ?:""
         return RouterOrderResult(code in 200..299,"Gate.io",id,status,if(code in 200..299)"accepted"else okMessage(code,res),res)
     }
 
     private suspend fun htxAccountId(c:RouterCredentials):String{
-        val path="/v1/account/accounts"; val ts=java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date()); val q="AccessKeyId=${enc(c.apiKey)}&SignatureMethod=HmacSHA256&SignatureVersion=2&Timestamp=${enc(ts)}"; val pre="GET\napi.huobi.pro\n$path\n$q"; val sig=java.net.URLEncoder.encode(hmacB64(c.secret,pre),"UTF-8"); val req=Request.Builder().url("$HTX$path?$q&Signature=$sig").get().build(); val (code,res)=execute(req); if(code !in 200..299)return ""; val j=try{org.json.JSONObject(res)}catch(_:Exception){return ""}; val data=j.optJSONArray("data") ?: return ""; for(i in 0 until data.length()){val o=data.optJSONObject(i);if(o?.optString("type")=="spot")return o.optString("id","")}; return ""
+        val path="/v1/account/accounts"; val ts=java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date()); val q="AccessKeyId=${enc(c.apiKey)}&SignatureMethod=HmacSHA256&SignatureVersion=2&Timestamp=${enc(ts)}"; val pre="GET\napi.huobi.pro\n$path\n$q"; val sig=java.net.URLEncoder.encode(hmacB64(c.secret,pre),"UTF-8"); val req=Request.Builder().url("$HTX$path?$q&Signature=$sig").get().build(); val (code,res)=coindcxDirectExecute(req); if(code !in 200..299)return ""; val j=try{org.json.JSONObject(res)}catch(_:Exception){return ""}; val data=j.optJSONArray("data") ?: return ""; for(i in 0 until data.length()){val o=data.optJSONObject(i);if(o?.optString("type")=="spot")return o.optString("id","")}; return ""
     }
 
     private suspend fun htx(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
         val account=htxAccountId(c); if(account.isBlank())return RouterOrderResult(false,"HTX",message="Spot account id lookup failed")
         val path="/v1/order/orders/place"; val body=org.json.JSONObject().apply{put("account-id",account);put("amount",r.quantity.toString());put("source","spot-api");put("symbol",symbolFor(ProfessionalExchange.HTX,r.symbol));put("type",if(r.side.equals("BUY",true))"buy-market"else"sell-market");put("client-order-id",r.clientOrderId.take(64))}.toString()
         val ts=java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date()); val q="AccessKeyId=${enc(c.apiKey)}&SignatureMethod=HmacSHA256&SignatureVersion=2&Timestamp=${enc(ts)}"; val pre="POST\napi.huobi.pro\n$path\n$q"; val sig=java.net.URLEncoder.encode(hmacB64(c.secret,pre),"UTF-8")
-        val req=Request.Builder().url("$HTX$path?$q&Signature=$sig").post(body.toRequestBody("application/json".toMediaType())).build(); val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optString("status")=="ok"; val id=j?.optString("data","") ?:""; return RouterOrderResult(ok,"HTX",id,"PENDING",j?.optString("err-msg",okMessage(code,res)) ?: okMessage(code,res),res)
+        val req=Request.Builder().url("$HTX$path?$q&Signature=$sig").method("GET",body.toRequestBody("application/json".toMediaType())).build(); val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optString("status")=="ok"; val id=j?.optString("data","") ?:""; return RouterOrderResult(ok,"HTX",id,"PENDING",j?.optString("err-msg",okMessage(code,res)) ?: okMessage(code,res),res)
     }
 
     private suspend fun kraken(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
-        val nonce=System.currentTimeMillis()*1000L; val pair=symbolFor(ProfessionalExchange.KRAKEN,r.symbol); val data=linkedMapOf("nonce" to  nonce.toString(),"ordertype" to "market","type" to  r.side.lowercase(Locale.US),"volume" to  r.quantity.toString(),"pair" to  pair); val post=data.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}; val path="/0/private/AddOrder"; val hash=sha256Bytes((nonce.toString()+post).toByteArray(Charsets.UTF_8)); val sigData=path.toByteArray(Charsets.UTF_8)+hash; val sign=hmacSha512B64(c.secret,sigData); val req=Request.Builder().url(KRAKEN+path).post(post.toRequestBody("application/x-www-form-urlencoded".toMediaType())).addHeader("API-Key",c.apiKey).addHeader("API-Sign",sign).build(); val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val errors=j?.optJSONArray("error"); val ok=code in 200..299 && (errors==null||errors.length()==0); val result=j?.optJSONObject("result"); val txid=result?.optJSONArray("txid")?.optString(0,"") ?:""; return RouterOrderResult(ok,"Kraken",txid,"PENDING",if(ok)"accepted"else (errors?.toString() ?: okMessage(code,res)),res)
+        val nonce=System.currentTimeMillis()*1000L; val pair=symbolFor(ProfessionalExchange.KRAKEN,r.symbol); val data=linkedMapOf("nonce" to  nonce.toString(),"ordertype" to "market","type" to  r.side.lowercase(Locale.US),"volume" to  r.quantity.toString(),"pair" to  pair); val post=data.entries.joinToString("&"){"${enc(it.key)}=${enc(it.value)}"}; val path="/0/private/AddOrder"; val hash=sha256Bytes((nonce.toString()+post).toByteArray(Charsets.UTF_8)); val sigData=path.toByteArray(Charsets.UTF_8)+hash; val sign=hmacSha512B64(c.secret,sigData); val req=Request.Builder().url(KRAKEN+path).post(post.toRequestBody("application/x-www-form-urlencoded".toMediaType())).addHeader("API-Key",c.apiKey).addHeader("API-Sign",sign).build(); val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val errors=j?.optJSONArray("error"); val ok=code in 200..299 && (errors==null||errors.length()==0); val result=j?.optJSONObject("result"); val txid=result?.optJSONArray("txid")?.optString(0,"") ?:""; return RouterOrderResult(ok,"Kraken",txid,"PENDING",if(ok)"accepted"else (errors?.toString() ?: okMessage(code,res)),res)
     }
 
     private fun cryptoParamString(params:org.json.JSONObject):String{
@@ -2414,7 +2420,7 @@ for (page in 0 until 20) {
     }
 
     private suspend fun cryptoCom(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
-        val id=System.currentTimeMillis(); val params=org.json.JSONObject().apply{put("instrument_name",symbolFor(ProfessionalExchange.CRYPTO_COM,r.symbol));put("side",r.side.uppercase(Locale.US));put("type","MARKET");put("quantity",r.quantity.toString());put("client_oid",r.clientOrderId.take(36))}; val nonce=System.currentTimeMillis(); val method="private/create-order"; val paramString=cryptoParamString(params); val sig=hmacHex(c.secret,method+id+c.apiKey+paramString+nonce); val body=org.json.JSONObject().apply{put("id",id);put("method",method);put("api_key",c.apiKey);put("params",params);put("nonce",nonce);put("sig",sig)}.toString(); val req=Request.Builder().url(CCOM).post(body.toRequestBody("application/json".toMediaType())).build(); val (code,res)=execute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optInt("code",-1)==0; val oid=j?.optJSONObject("result")?.optString("order_id","") ?:""; return RouterOrderResult(ok,"Crypto.com",oid,"PENDING",j?.optString("message",okMessage(code,res)) ?: okMessage(code,res),res)
+        val id=System.currentTimeMillis(); val params=org.json.JSONObject().apply{put("instrument_name",symbolFor(ProfessionalExchange.CRYPTO_COM,r.symbol));put("side",r.side.uppercase(Locale.US));put("type","MARKET");put("quantity",r.quantity.toString());put("client_oid",r.clientOrderId.take(36))}; val nonce=System.currentTimeMillis(); val method="private/create-order"; val paramString=cryptoParamString(params); val sig=hmacHex(c.secret,method+id+c.apiKey+paramString+nonce); val body=org.json.JSONObject().apply{put("id",id);put("method",method);put("api_key",c.apiKey);put("params",params);put("nonce",nonce);put("sig",sig)}.toString(); val req=Request.Builder().url(CCOM).method("GET",body.toRequestBody("application/json".toMediaType())).build(); val (code,res)=coindcxDirectExecute(req); val j=try{org.json.JSONObject(res)}catch(_:Exception){null}; val ok=code in 200..299 && j?.optInt("code",-1)==0; val oid=j?.optJSONObject("result")?.optString("order_id","") ?:""; return RouterOrderResult(ok,"Crypto.com",oid,"PENDING",j?.optString("message",okMessage(code,res)) ?: okMessage(code,res),res)
     }
 
     private suspend fun bitfinex(c:RouterCredentials,r:RouterOrderRequest):RouterOrderResult{
@@ -2427,9 +2433,9 @@ for (page in 0 until 20) {
         val path="/api/v2/auth/w/order/submit"
         val sign=hmac384Hex(c.secret,path+nonce+body)
         val req=Request.Builder().url("https://api.bitfinex.com/v2/auth/w/order/submit")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .method("GET",body.toRequestBody("application/json".toMediaType()))
             .addHeader("bfx-apikey",c.apiKey).addHeader("bfx-nonce",nonce).addHeader("bfx-signature",sign).build()
-        val(code,res)=execute(req)
+        val(code,res)=coindcxDirectExecute(req)
         val ok=code in 200..299 && res.contains("SUCCESS",true)
         return RouterOrderResult(ok,"Bitfinex","","PENDING",if(ok)"accepted"else okMessage(code,res),res)
     }
@@ -2466,10 +2472,22 @@ for (page in 0 until 20) {
 
     private fun snapshotFromHoldings(h:List<Pair<String,Double>>,currency:String="USD"):RouterBalanceResult{val stable=h.filter{it.first in setOf("USD","USDT","USDC","INR")};val total=stable.sumOf{it.second};return RouterBalanceResult(true,total,currency,h,"balance read OK","")}
 
-    private suspend fun readCoinDcxBalance(c:RouterCredentials):RouterBalanceResult{
-        val body="{\"timestamp\":${System.currentTimeMillis()}}"; val req=Request.Builder().url("$COINDCX/exchange/v1/users/balances").post(body.toRequestBody("application/json".toMediaType())).addHeader("X-AUTH-APIKEY",c.apiKey).addHeader("X-AUTH-SIGNATURE",hmacHex(c.secret,body)).build();val(code,res)=execute(req);if(code !in 200..299)return RouterBalanceResult(false,message=okMessage(code,res),raw=res);val a=org.json.JSONArray(res);val h=mutableListOf<Pair<String,Double>>();for(i in 0 until a.length()){val o=a.getJSONObject(i);val b=o.optDouble("balance",0.0);if(b>0)h+=o.optString("currency").uppercase(Locale.US) to b};return snapshotFromHoldings(h,"INR").copy(raw=res)
+        private suspend fun readCoinDcxBalance(c:RouterCredentials):RouterBalanceResult{
+        val body="""{"timestamp":${System.currentTimeMillis()}}"""
+        val req=Request.Builder().url("$COINDCX/exchange/v1/derivatives/futures/wallets")
+            .method("GET",body.toRequestBody("application/json".toMediaType()))
+            .addHeader("X-AUTH-APIKEY",c.apiKey)
+            .addHeader("X-AUTH-SIGNATURE",hmacHex(c.secret,body)).build()
+        val (code,res)=coindcxDirectExecute(req)
+        if(code !in 200..299) return RouterBalanceResult(false,message=okMessage(code,res),raw=res)
+        val a=org.json.JSONArray(res); val h=mutableListOf<Pair<String,Double>>()
+        for(i in 0 until a.length()){ val o=a.getJSONObject(i)
+            val cur=o.optString("currency_short_name").uppercase()
+            // FIX: locked_balance sirf ek baar add kiya
+            val b=o.optDouble("balance",0.0)+o.optDouble("locked_balance",0.0)
+            if(b>0 && cur.isNotBlank()) h+=cur to b }
+        return snapshotFromHoldings(h,"INR").copy(raw=res)
     }
-
     private suspend fun readDeltaBalance(c:RouterCredentials):RouterBalanceResult{
         val ts=(System.currentTimeMillis()/1000).toString()
         val path="/v2/wallet/balances"
@@ -2616,6 +2634,7 @@ class TradingViewModel(
         )
 
     init {
+        fetchCoinDCXBalance()
         AiKeyStore.migrateLegacy(application)
     }
 
@@ -2767,68 +2786,68 @@ class TradingViewModel(
     val vpsRealizedPnl: StateFlow<Double> = _vpsRealizedPnl.asStateFlow()
     val connectedExchange: StateFlow<String> get() = autoExchangeName.asStateFlow()
 
-    fun manualSellPosition(symbol: String, quantity: Double, markPrice: Double) {
+    fun manualSellPosition(symbol: String, quantity: Double, markPrice: Double, positionExchange: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val exLabel = positionExchange.ifBlank { autoExchangeName.value }.ifBlank { connectedExchange.value }.ifBlank { "CoinDCX" }
+                val exKey = when (exLabel.trim().lowercase(Locale.US).replace(" ", "")) {
+                    "deltadia", "deltaindia" -> "delta"
+                    else -> exLabel.trim().lowercase(Locale.US).replace(" ", "")
+                }
                 withContext(Dispatchers.Main) {
                     _pipeline.value = _pipeline.value.copy(
-                        orderStatus = "🔴 MANUAL SELL EXECUTING • $symbol...",
+                        orderStatus = "🚨 EMERGENCY SELL NOW • $exLabel $symbol...",
                         lastUpdate = System.currentTimeMillis()
                     )
                 }
-                val exName = autoExchangeName.value.ifBlank { connectedExchange.value }.ifBlank { "CoinDCX" }
-                val mkt = CryptoPrice(
-                    symbol = symbol.substringBefore("/").substringBefore("-"),
-                    name = symbol,
-                    lastPrice = markPrice,
-                    priceChangePercentage24h = 0.0,
-                    volume24h = 0.0,
-                    market = symbol,
-                    exchange = exName
-                )
-                val vpsSellFirst = if (exName.equals("DeltaIndia", true)) executeViaVpsGateway(exName, mkt, "SELL", quantity, markPrice) else null
-                val ok = if (vpsSellFirst == true) {
-                    true
-                } else if (exName.equals("DeltaIndia", true)) {
-                    val creds = loadRouterCredentials(exName)
-                    if (creds != null) {
-                        val liveSellQty = if (quantity >= 1.0) quantity
-                            else (ProfessionalExchangeRouter.getDeltaBotPositionSize(creds, symbol) ?: 0.0)
-                        val res = ProfessionalExchangeRouter.closeDeltaBotPosition(
-                            credentials = creds,
-                            symbol = symbol,
-                            quantityHint = liveSellQty,
-                            clientOrderId = "NITINBOT-MANUAL-SELL-${System.currentTimeMillis()}"
-                        )
-                        if (!res.success || !res.filled) {
-                            withContext(Dispatchers.Main) {
-                                _pipeline.value = _pipeline.value.copy(
-                                    orderStatus = "⚠️ MANUAL SELL ${res.status} • ${res.message}",
-                                    lastUpdate = System.currentTimeMillis()
-                                )
-                            }
-                        }
-                        res.success && res.filled
-                    } else {
-                        placeRealSell(mkt, quantity, markPrice)
+                val prefs = getApplication<android.app.Application>().getSharedPreferences("nitin_tenant_session", android.content.Context.MODE_PRIVATE)
+                val vpsTok = prefs.getString("session_token", "").orEmpty().trim()
+                val vpsDev = prefs.getString("device_id", "").orEmpty().trim()
+                if (vpsTok.isBlank()) {
+                    withContext(Dispatchers.Main) {
+                        _pipeline.value = _pipeline.value.copy(orderStatus = "❌ SELL NOW failed: Not logged into VPS")
                     }
+                    return@launch
+                }
+                val sess = Pair(vpsTok, vpsDev)
+                val url = java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/sell-now")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer ${sess.first}")
+                    if (sess.second.isNotBlank()) setRequestProperty("X-Device-ID", sess.second)
+                }
+                val payload = org.json.JSONObject().apply {
+                    put("exchange", exKey)
+                    put("symbol", symbol)
+                    put("quantity", quantity)
+                    put("mark_price", markPrice)
+                }.toString()
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val respTxt = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                conn.disconnect()
+                if (code in 200..299) {
+                    withContext(Dispatchers.Main) {
+                        _pipeline.value = _pipeline.value.copy(
+                            orderStatus = "✅ SELL NOW EXECUTED • $symbol closed on $exLabel",
+                            lastUpdate = System.currentTimeMillis()
+                        )
+                    }
+                    if (symbol.isBlank()) _liveDeltaPositions.value = emptyList() else _liveDeltaPositions.value = _liveDeltaPositions.value.filterNot { it.symbol.equals(symbol, true) }
                 } else {
-                    placeRealSell(mkt, quantity, markPrice)
+                    val errMsg = runCatching { org.json.JSONObject(respTxt).optString("message") }.getOrNull().orEmpty().ifBlank { "HTTP $code" }
+                    withContext(Dispatchers.Main) {
+                        _pipeline.value = _pipeline.value.copy(orderStatus = "❌ SELL NOW ($exLabel): $errMsg")
+                    }
                 }
-                refreshLiveDeltaPositionsNow()
-                withContext(Dispatchers.Main) {
-                    _pipeline.value = _pipeline.value.copy(
-                        orderStatus = if (ok) "✅ MANUAL SELL FILLED • $symbol @ $markPrice" else _pipeline.value.orderStatus,
-                        lastUpdate = System.currentTimeMillis()
-                    )
-                }
-                refreshAutoExchangeBalance()
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    _pipeline.value = _pipeline.value.copy(
-                        orderStatus = "❌ MANUAL SELL ERROR • ${e.message}",
-                        lastUpdate = System.currentTimeMillis()
-                    )
+                    _pipeline.value = _pipeline.value.copy(orderStatus = "❌ SELL NOW error: ${e.message ?: "network"}")
                 }
             }
         }
@@ -2871,10 +2890,12 @@ class TradingViewModel(
                     }
                     val ex = autoExchangeName.value.ifBlank { "coindcx" }.lowercase(Locale.US).let { if (it.contains("delta")) "delta" else it }
                     val amt = _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 10.0
-                    val sym = if (ex == "delta") "BTCUSD" else "XRP/INR"
+                    val curCoin = (_liveDeltaPositions.value.firstOrNull()?.symbol?.substringBefore("/")?.uppercase(Locale.US)?.ifBlank { "ADA" } ?: "ADA"); val sym = if (ex == "delta") "${curCoin}USD" else "$curCoin/INR"
                     val payload = org.json.JSONObject().apply {
                         put("exchange", ex)
                         put("symbol", sym)
+                        put("enabled", prefs.getBoolean("auto_bot_enabled", false))
+                        put("execution_enabled", prefs.getBoolean("auto_bot_enabled", false))
                         put("trade_quote", amt)
                         put("take_profit_pct", safeValue)
                         put("sell_profit_target_pct", safeValue)
@@ -3220,6 +3241,12 @@ class TradingViewModel(
     val isBotRunning:StateFlow<Boolean> =
         _isBotRunning.asStateFlow()
 
+    private val _isBearishRunning =
+        MutableStateFlow(prefs.getBoolean("bearish_bot_enabled", true))
+
+    val isBearishRunning:StateFlow<Boolean> =
+        _isBearishRunning.asStateFlow()
+
     private val _botTrades =
         MutableStateFlow<List<BotTrade>>(emptyList())
 
@@ -3394,6 +3421,7 @@ class TradingViewModel(
     @Volatile private var lastLiveMarketSuccessMs:Long = 0L
 
     init {
+        // Never import the old local history that produced inflated/fake P/L.
         // New statistics begin only from exchange-confirmed fills.
         prefs.edit().remove("closed_bot_trade_history_v2").apply()
         fetchLogoData()
@@ -3574,7 +3602,7 @@ class TradingViewModel(
                     }
                 }
                 val isInr = exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
-                val sym = if (exId == "delta") "XRPUSD" else if (isInr) "XRP/INR" else "BTC/USDT"
+                val curCoin = (_liveDeltaPositions.value.firstOrNull()?.symbol?.substringBefore("/")?.uppercase(Locale.US)?.ifBlank { "ADA" } ?: "ADA"); val sym = if (exId == "delta") "${curCoin}USD" else if (isInr) "$curCoin/INR" else "$curCoin/USDT"
                 val amt = _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 } ?: if (isInr) 200.0 else 0.5
                 val tp = _targetProfitPct.value.coerceIn(1.0, 100.0)
                 val payload = org.json.JSONObject().apply {
@@ -3597,6 +3625,68 @@ class TradingViewModel(
         }
     }
 
+
+    private fun fetchCoinDCXBalance() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val ctx = getApplication<Application>()
+                val botPrefs = ctx.getSharedPreferences("trading_bot_prefs", Context.MODE_PRIVATE)
+             val storedKey = botPrefs.getString("cdc_api_key", "").orEmpty()
+             val storedSecret = botPrefs.getString("cdc_secret_key", "").orEmpty()
+             val key = decrypt(storedKey)
+             val secret = decrypt(storedSecret)
+             if (key.isBlank() || secret.isBlank()) return@runCatching
+                val ts = System.currentTimeMillis()
+                val body = """{"timestamp":$ts}"""
+                val sig = javax.crypto.Mac.getInstance("HmacSHA256").apply {
+                    init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
+                }.doFinal(body.toByteArray()).joinToString("") { "%02x".format(it) }
+                val sock = javax.net.ssl.SSLSocketFactory.getDefault().createSocket("api.coindcx.com", 443) as javax.net.ssl.SSLSocket
+                sock.startHandshake()
+                val req = "GET /exchange/v1/derivatives/futures/wallets HTTP/1.1\r\n" +
+                    "Host: api.coindcx.com\r\n" +
+                    "Content-Type: application/json\r\n" +
+                    "Content-Length: ${body.toByteArray().size}\r\n" +
+                    "X-AUTH-APIKEY: $key\r\n" +
+                    "X-AUTH-SIGNATURE: $sig\r\n" +
+                    "Connection: close\r\n\r\n" + body
+                sock.getOutputStream().use { it.write(req.toByteArray()); it.flush() }
+                val resp = sock.getInputStream().bufferedReader().readText()
+                sock.close()
+                val jsonPart = resp.substringAfter("\r\n\r\n", "")
+                val arr = org.json.JSONArray(jsonPart)
+                val sb = StringBuilder()
+                for (i in 0 until arr.length()) {
+                    val b = arr.getJSONObject(i)
+                    val cur = b.optString("currency_short_name")
+                    val total = b.optDouble("balance", 0.0) + b.optDouble("locked_balance", 0.0)
+                    sb.append("$cur=$total ")
+                }
+                Log.i("COINDCX_FUT_BAL", sb.toString())
+                prefs.edit().putString("coindcx_futures_balance", sb.toString()).apply()
+            val sess = com.example.mycompose.hello.ui.activeTenantSession(ctx)
+            if (sess != null) {
+                val holdings = org.json.JSONArray()
+                for (i in 0 until arr.length()) {
+                    val b = arr.getJSONObject(i)
+                    val cur = b.optString("currency_short_name")
+                    val tot = b.optDouble("balance", 0.0) + b.optDouble("locked_balance", 0.0)
+                    if (tot > 0) holdings.put(org.json.JSONObject().put("asset", cur).put("total", tot).put("free", tot).put("used", 0.0))
+                }
+                val payload = org.json.JSONObject().put("exchange", "coindcx").put("holdings", holdings).toString()
+                val pc = (java.net.URL("https", "api.nitinalgo.com", "/v1/trading/balances/push").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true; connectTimeout = 8000; readTimeout = 8000
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer ${sess.first}")
+                    setRequestProperty("X-Device-ID", sess.second)
+                }
+                pc.outputStream.use { it.write(payload.toByteArray()) }
+                pc.disconnect()
+            }
+            }
+        }
+    }
+
     internal fun startBotFromService(){
         // This function is called only by the persistent foreground service.
         // Do NOT gate it with SharedPreferences here: TradingBotService may
@@ -3604,7 +3694,7 @@ class TradingViewModel(
         // process-local and can contain a stale FALSE after the Activity saved
         // TRUE. The service lifecycle itself is the ON signal.
         _isBotRunning.value = true
-        // STRICT_TOGGLE_FIX: disabled implicit VPS sync from background service
+        if (prefs.getBoolean("auto_bot_enabled", false)) syncVpsBotExecution(true)
         if(botJob?.isActive == true) return
         launchBotLoop()
     }
@@ -4279,6 +4369,8 @@ fun setTradeAmount(amount:String){
                     val payload = org.json.JSONObject().apply {
                         put("exchange", ex)
                         put("symbol", "BTC/USDT")
+                        put("enabled", prefs.getBoolean("auto_bot_enabled", false))
+                        put("execution_enabled", prefs.getBoolean("auto_bot_enabled", false))
                         put("trade_quote", parsed)
                         put("max_open_positions", 25)
                         put("max_exposure_quote", parsed * 25.0)
@@ -5483,6 +5575,40 @@ private suspend fun refreshLiveDeltaPositions() {
         _deltaMonitorStatus.value = "REFRESHING"
         try {
             val targetExId = curExLabel.lowercase(Locale.US).replace(" ", "")
+            if (targetExId in setOf("delta", "deltadia", "deltaindia")) {
+                runCatching {
+                    val dConn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/delta/positions").openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("Authorization", "Bearer ${sessSpot.first}")
+                        setRequestProperty("X-Device-ID", sessSpot.second)
+                    }
+                    if (dConn.responseCode in 200..299) {
+                        val dJson = org.json.JSONObject(dConn.inputStream.bufferedReader().use { it.readText() })
+                        val dArr = dJson.optJSONArray("positions")
+                        val dList = mutableListOf<LiveDeltaPosition>()
+                        if (dArr != null) {
+                            for (i in 0 until dArr.length()) {
+                                val dp = dArr.optJSONObject(i) ?: continue
+                                val sz = dp.optDouble("signed_size", dp.optDouble("size", 0.0))
+                                if (kotlin.math.abs(sz) > 0.0) {
+                                    val sym = dp.optString("symbol", "").ifBlank { dp.optString("product_symbol", "BTCUSD") }
+                                    val entry = dp.optDouble("entry_price", 0.0)
+                                    val mark = dp.optDouble("mark_price", entry)
+                                    val upnl = dp.optDouble("unrealized_pnl", if (entry > 0) (mark - entry) * sz else 0.0)
+                                    dList.add(LiveDeltaPosition(symbol = sym, side = if (sz > 0) "BUY" else "SELL", quantity = kotlin.math.abs(sz), entryPrice = entry, markPrice = mark, unrealizedPnl = upnl, exchange = dp.optString("exchange", dJson.optString("exchange", "delta")).lowercase(Locale.US)))
+                                }
+                            }
+                        }
+                        dConn.disconnect()
+                        _liveDeltaPositions.value = dList
+                        _deltaLastRefreshMs.value = System.currentTimeMillis()
+                        _deltaMonitorStatus.value = "CONNECTED"
+                        return
+                    }
+                    dConn.disconnect()
+                }
+            }
             val conn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/orders").openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
@@ -5497,28 +5623,17 @@ private suspend fun refreshLiveDeltaPositions() {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val ordArr = org.json.JSONObject(body).optJSONArray("orders")
                 if (ordArr != null) {
-                    val soldSymbols = mutableSetOf<String>()
-                    for (j in 0 until ordArr.length()) {
-                        val oj = ordArr.optJSONObject(j) ?: continue
-                        val exj = oj.optString("exchange", "").lowercase(Locale.US)
-                        if (targetExId.isNotEmpty() && exj != targetExId) continue
-                        val stj = oj.optString("state", "").uppercase(Locale.US)
-                        if (stj !in setOf("CANCELLED", "CANCELED", "REJECTED") &&
-                            oj.optString("side", "").equals("SELL", true)) {
-                            soldSymbols.add(oj.optString("symbol", "").uppercase(Locale.US).replace("/", ""))
-                        }
-                    }
                     for (i in 0 until ordArr.length()) {
                         val o = ordArr.optJSONObject(i) ?: continue
                         val exId = o.optString("exchange", "").lowercase(Locale.US)
                         if (targetExId.isNotEmpty() && exId != targetExId) continue
                         val st = o.optString("state", "").uppercase(Locale.US)
-                        if (st in setOf("CANCELLED", "CANCELED", "REJECTED", "CLOSED", "SETTLED") || o.optString("side", "BUY").equals("SELL", true)) continue
+                        if (st in setOf("CANCELLED", "CANCELED", "REJECTED", "CLOSED")) continue
                         val sym = o.optString("symbol", "")
                         val side = o.optString("side", "BUY").uppercase(Locale.US)
                         val qty = o.optDouble("applied_qty", o.optDouble("quantity", 0.0))
                         val entry = o.optDouble("avg_price", 0.0)
-                        if (sym.isBlank() || qty <= 0.0 || soldSymbols.contains(sym.uppercase(Locale.US).replace("/", ""))) continue
+                        if (sym.isBlank() || qty <= 0.0) continue
                         val base = sym.substringBefore("/")
                         val pairKey = sym.replace("/", "")
                         var mk = markets.firstOrNull {
@@ -5543,7 +5658,7 @@ private suspend fun refreshLiveDeltaPositions() {
                         }
                         if (mk <= 0.0) mk = entry
                         val pnl = if (entry > 0.0 && mk > 0.0) (if (side == "BUY") (mk - entry) * qty else (entry - mk) * qty) else 0.0
-                        list.add(LiveDeltaPosition(symbol = sym, side = side, quantity = qty, entryPrice = entry, markPrice = mk, unrealizedPnl = pnl))
+                        list.add(LiveDeltaPosition(symbol = sym.ifBlank { "ADA/INR" }, side = side, quantity = qty, entryPrice = entry, markPrice = mk, unrealizedPnl = pnl, exchange = exId))
                     }
                 }
             }
@@ -8011,6 +8126,13 @@ private suspend fun placeRealBuy(market: CryptoPrice, price: Double): Boolean {
     }
     resetRealFill()
     
+    if (com.example.mycompose.hello.ui.activeTenantSession(getApplication()) != null) {
+        _pipeline.value = _pipeline.value.copy(
+            orderStatus = "🟢 VPS 24x7 ENGINE • Live multi-coin BUY & TP SELL active on $exchange",
+            lastUpdate = System.currentTimeMillis()
+        )
+        return false
+    }
     // Proceed to direct exchange router if VPS gateway did not confirm fill
     val result = ProfessionalExchangeRouter.placeOrder(
         exchange, c,
@@ -8045,6 +8167,10 @@ private suspend fun placeRealBuy(market: CryptoPrice, price: Double): Boolean {
 // ============================================================
 
 private suspend fun placeRealSell(market: CryptoPrice, quantity: Double, price: Double): Boolean {
+    if (com.example.mycompose.hello.ui.activeTenantSession(getApplication()) != null) {
+        manualSellPosition(market.market, quantity, price, autoExchangeName.value)
+        return true
+    }
     val vpsSell = executeViaVpsGateway(autoExchangeName.value, market, "SELL", quantity, price)
     if (vpsSell == true) return true
     val exchange = autoExchangeName.value
@@ -8633,7 +8759,7 @@ fun startBot() {
                     else -> it
                 }
             }
-            val sym = if (exId == "delta") "XRPUSD" else if (exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")) "XRP/INR" else "BTC/USDT"
+            val curCoin = (_liveDeltaPositions.value.firstOrNull()?.symbol?.substringBefore("/")?.uppercase(Locale.US)?.ifBlank { "ADA" } ?: "ADA"); val sym = if (exId == "delta") "${curCoin}USD" else if (exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")) "$curCoin/INR" else "$curCoin/USDT"
             val rawAmt = _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 0.0
         val isInrEx = exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
         val amt = when {
@@ -8710,6 +8836,21 @@ fun toggleBot() {
         stopBot()
     } else {
         startBot()
+    }
+}
+
+fun toggleBearishBot() {
+    val next = !_isBearishRunning.value
+    _isBearishRunning.value = next
+    prefs.edit().putBoolean("bearish_bot_enabled", next).apply()
+    viewModelScope.launch(Dispatchers.IO) {
+        try {
+            val mediaType = okhttp3.MediaType.Companion.run { "application/json".toMediaType() }
+            val body = okhttp3.RequestBody.create(mediaType, "{\"enabled\":$next}")
+            val baseUrl = (prefs.getString("cloud_vps_url", null)?.takeIf { it.isNotBlank() } ?: "https://" + "api." + "nitinalgo.com").trimEnd('/')
+            val req = okhttp3.Request.Builder().url("$baseUrl/v1/bearish/toggle").post(body).build()
+            httpClient.newCall(req).execute().close()
+        } catch (_: Exception) {}
     }
 }
 

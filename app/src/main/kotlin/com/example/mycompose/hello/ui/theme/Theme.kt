@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION")
 package com.example.mycompose.hello.ui.theme
 
 import android.app.Activity

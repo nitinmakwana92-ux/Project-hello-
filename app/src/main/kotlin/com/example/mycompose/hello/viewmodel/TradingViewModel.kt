@@ -2800,16 +2800,13 @@ class TradingViewModel(
                         lastUpdate = System.currentTimeMillis()
                     )
                 }
-                val prefs = getApplication<android.app.Application>().getSharedPreferences("nitin_tenant_session", android.content.Context.MODE_PRIVATE)
-                val vpsTok = prefs.getString("session_token", "").orEmpty().trim()
-                val vpsDev = prefs.getString("device_id", "").orEmpty().trim()
-                if (vpsTok.isBlank()) {
+                val sess = com.example.mycompose.hello.ui.activeTenantSession(getApplication<android.app.Application>())
+                if (sess == null || sess.first.isBlank()) {
                     withContext(Dispatchers.Main) {
-                        _pipeline.value = _pipeline.value.copy(orderStatus = "❌ SELL NOW failed: Not logged into VPS")
+                        _pipeline.value = _pipeline.value.copy(orderStatus = "❌ SELL NOW failed: Login to VPS in Settings first")
                     }
                     return@launch
                 }
-                val sess = Pair(vpsTok, vpsDev)
                 val url = java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/sell-now")
                 val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -2865,6 +2862,36 @@ class TradingViewModel(
         val prefs = getApplication<Application>().getSharedPreferences("trading_bot_prefs", Context.MODE_PRIVATE)
         val clean = exchangeName.trim().lowercase(Locale.US).replace(" ", "")
         return prefs.getBoolean("api_key_enabled_" + clean, true)
+    }
+
+    fun syncTargetProfitPctToVps() {
+        val safeValue = _targetProfitPct.value.coerceIn(1.0, 100.0)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val ctx = getApplication<Application>()
+                val sess = com.example.mycompose.hello.ui.activeTenantSession(ctx)
+                val token = sess?.first.orEmpty()
+                val devId = sess?.second.orEmpty()
+                if (token.isNotBlank()) {
+                    val conn = (java.net.URL("https", "api.nitinalgo.com", "/v1/bot/profit-target").openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $token")
+                        if (devId.isNotBlank()) setRequestProperty("X-Device-ID", devId)
+                    }
+                    val payload = org.json.JSONObject().apply {
+                        put("profit_target", safeValue)
+                        put("take_profit_pct", safeValue)
+                    }.toString()
+                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    conn.responseCode
+                    conn.disconnect()
+                }
+            }
+        }
     }
 
     fun setTargetProfitPct(value: Double) {
@@ -2957,6 +2984,8 @@ class TradingViewModel(
             lastUpdate=System.currentTimeMillis()
         )
         fetchMarkets()
+        refreshLiveDeltaPositionsNow()
+        viewModelScope.launch(Dispatchers.IO) { refreshAutoExchangeBalance() }
     }
 
     private fun vaultDecryptForRouter(value:String):String{
@@ -3240,6 +3269,12 @@ class TradingViewModel(
 
     val isBotRunning:StateFlow<Boolean> =
         _isBotRunning.asStateFlow()
+
+    private val _isBearishRunning =
+        MutableStateFlow(prefs.getBoolean("bearish_bot_enabled", true))
+
+    val isBearishRunning:StateFlow<Boolean> =
+        _isBearishRunning.asStateFlow()
 
     private val _botTrades =
         MutableStateFlow<List<BotTrade>>(emptyList())
@@ -5558,7 +5593,7 @@ private val lastBotPositionReconcileAt =
  */
 private suspend fun refreshLiveDeltaPositions() {
     val curExLabel = autoExchangeName.value.trim()
-    if (!curExLabel.equals("DeltaIndia", true)) {
+    run {
         val ctxSpot = getApplication<Application>()
         val sessSpot = com.example.mycompose.hello.ui.activeTenantSession(ctxSpot)
         if (sessSpot == null) {
@@ -5568,101 +5603,79 @@ private suspend fun refreshLiveDeltaPositions() {
         }
         _deltaMonitorStatus.value = "REFRESHING"
         try {
-            val targetExId = curExLabel.lowercase(Locale.US).replace(" ", "")
-            if (targetExId in setOf("delta", "deltadia", "deltaindia")) {
-                runCatching {
-                    val dConn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/delta/positions").openConnection() as java.net.HttpURLConnection).apply {
-                        requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
-                        setRequestProperty("Accept", "application/json")
-                        setRequestProperty("Authorization", "Bearer ${sessSpot.first}")
-                        setRequestProperty("X-Device-ID", sessSpot.second)
-                    }
-                    if (dConn.responseCode in 200..299) {
-                        val dJson = org.json.JSONObject(dConn.inputStream.bufferedReader().use { it.readText() })
-                        val dArr = dJson.optJSONArray("positions")
-                        val dList = mutableListOf<LiveDeltaPosition>()
-                        if (dArr != null) {
-                            for (i in 0 until dArr.length()) {
-                                val dp = dArr.optJSONObject(i) ?: continue
-                                val sz = dp.optDouble("signed_size", dp.optDouble("size", 0.0))
-                                if (kotlin.math.abs(sz) > 0.0) {
-                                    val sym = dp.optString("product_symbol", dp.optString("symbol", "BTCUSD"))
-                                    val entry = dp.optDouble("entry_price", 0.0)
-                                    val mark = dp.optDouble("mark_price", entry)
-                                    val upnl = dp.optDouble("unrealized_pnl", if (entry > 0) (mark - entry) * sz else 0.0)
-                                    dList.add(LiveDeltaPosition(symbol = sym, side = if (sz > 0) "BUY" else "SELL", quantity = kotlin.math.abs(sz), entryPrice = entry, markPrice = mark, unrealizedPnl = upnl, exchange = "delta"))
-                                }
-                            }
-                        }
-                        dConn.disconnect()
-                        _liveDeltaPositions.value = dList
-                        _deltaLastRefreshMs.value = System.currentTimeMillis()
-                        _deltaMonitorStatus.value = "CONNECTED"
-                        return
-                    }
-                    dConn.disconnect()
-                }
-            }
-            val conn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/trading/orders").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
+            val rawExId = curExLabel.lowercase(Locale.US).replace(" ", "").ifBlank { "coindcx" }
+            val targetExId = if (rawExId in setOf("delta", "deltadia", "deltaindia")) "delta" else rawExId
+            val dConn = (java.net.URL("https", "api.nitinalgo.com", "/v1/trading/delta/positions?exchange=" + java.net.URLEncoder.encode(targetExId, "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 15000; readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Authorization", "Bearer ${sessSpot.first}")
                 setRequestProperty("X-Device-ID", sessSpot.second)
             }
-            val list = mutableListOf<LiveDeltaPosition>()
-            val markets = (_uiState.value as? UiState.Success)?.markets.orEmpty()
-            if (conn.responseCode in 200..299) {
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val ordArr = org.json.JSONObject(body).optJSONArray("orders")
-                if (ordArr != null) {
-                    for (i in 0 until ordArr.length()) {
-                        val o = ordArr.optJSONObject(i) ?: continue
-                        val exId = o.optString("exchange", "").lowercase(Locale.US)
-                        if (targetExId.isNotEmpty() && exId != targetExId) continue
-                        val st = o.optString("state", "").uppercase(Locale.US)
-                        if (st in setOf("CANCELLED", "CANCELED", "REJECTED", "CLOSED")) continue
-                        val sym = o.optString("symbol", "")
-                        val side = o.optString("side", "BUY").uppercase(Locale.US)
-                        val qty = o.optDouble("applied_qty", o.optDouble("quantity", 0.0))
-                        val entry = o.optDouble("avg_price", 0.0)
-                        if (sym.isBlank() || qty <= 0.0) continue
-                        val base = sym.substringBefore("/")
-                        val pairKey = sym.replace("/", "")
-                        var mk = markets.firstOrNull {
-                            it.market.equals(pairKey, true) || it.name.equals(sym, true) ||
-                            (it.symbol.equals(base, true) && it.name.endsWith("/INR", true))
-                        }?.lastPrice ?: 0.0
-                        if (mk <= 0.0 || (entry > 1.0 && mk < entry * 0.1)) {
-                            runCatching {
-                                val u = java.net.URL("https", "api." + "nitinalgo.com", "/v1/market/signal?exchange=" + java.net.URLEncoder.encode(targetExId, "UTF-8") + "&symbol=" + java.net.URLEncoder.encode(sym, "UTF-8"))
-                                val c2 = (u.openConnection() as java.net.HttpURLConnection).apply {
-                                    requestMethod = "GET"; connectTimeout = 5000; readTimeout = 5000
-                                    setRequestProperty("Authorization", "Bearer ${sessSpot.first}")
-                                    setRequestProperty("X-Device-ID", sessSpot.second)
-                                }
-                                if (c2.responseCode in 200..299) {
-                                    val j2 = org.json.JSONObject(c2.inputStream.bufferedReader().use { it.readText() })
-                                    val p2 = j2.optDouble("price", j2.optDouble("mid", 0.0))
-                                    if (p2 > 0.0) mk = p2
-                                }
-                                c2.disconnect()
-                            }
-                        }
-                        if (mk <= 0.0) mk = entry
-                        val pnl = if (entry > 0.0 && mk > 0.0) (if (side == "BUY") (mk - entry) * qty else (entry - mk) * qty) else 0.0
-                        list.add(LiveDeltaPosition(symbol = sym.ifBlank { "ADA/INR" }, side = side, quantity = qty, entryPrice = entry, markPrice = mk, unrealizedPnl = pnl, exchange = exId))
+            val code = dConn.responseCode
+            if (code !in 200..299) {
+                dConn.disconnect()
+                throw IllegalStateException("Positions HTTP $code")
+            }
+            val dJson = org.json.JSONObject(dConn.inputStream.bufferedReader().use { it.readText() })
+            dConn.disconnect()
+            val dArr = dJson.optJSONArray("positions")
+            val dList = mutableListOf<LiveDeltaPosition>()
+            if (dArr != null) {
+                for (i in 0 until dArr.length()) {
+                    val dp = dArr.optJSONObject(i) ?: continue
+                    val sz = dp.optDouble("signed_size", dp.optDouble("size", dp.optDouble("quantity", 0.0)))
+                    if (kotlin.math.abs(sz) > 0.0) {
+                        val sym = dp.optString("symbol", "").ifBlank { dp.optString("product_symbol", "BTCUSD") }
+                        val entry = dp.optDouble("entry_price", 0.0)
+                        val mark = dp.optDouble("mark_price", entry)
+                        val upnl = dp.optDouble("unrealized_pnl", if (entry > 0) (mark - entry) * sz else 0.0)
+                        dList.add(LiveDeltaPosition(symbol = sym, side = if (sz > 0) "BUY" else "SELL", quantity = kotlin.math.abs(sz), entryPrice = entry, markPrice = mark, unrealizedPnl = upnl, exchange = dp.optString("exchange", dJson.optString("exchange", targetExId)).lowercase(Locale.US)))
                     }
                 }
             }
-            conn.disconnect()
-            _liveDeltaPositions.value = list
-            _liveDeltaOpenOrders.value = emptyList()
+            _liveDeltaPositions.value = dList
+            runCatching {
+                val oConn = (java.net.URL("https", "api.nitinalgo.com", "/v1/trading/delta/open-orders?exchange=" + java.net.URLEncoder.encode(targetExId, "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer ${sessSpot.first}")
+                    setRequestProperty("X-Device-ID", sessSpot.second)
+                }
+                if (oConn.responseCode in 200..299) {
+                    val oJson = org.json.JSONObject(oConn.inputStream.bufferedReader().use { it.readText() })
+                    val oArr = oJson.optJSONArray("orders")
+                    val pendList = mutableListOf<LiveDeltaOpenOrder>()
+                    if (oArr != null) {
+                        for (j in 0 until oArr.length()) {
+                            val oo = oArr.optJSONObject(j) ?: continue
+                            val st = oo.optString("state", "").uppercase(Locale.US)
+                            if (st in setOf("OPEN", "PENDING", "SUBMITTING", "PARTIAL")) {
+                                val q = oo.optDouble("quantity", 0.0)
+                                val appQ = oo.optDouble("applied_qty", 0.0)
+                                pendList.add(LiveDeltaOpenOrder(
+                                    symbol = oo.optString("symbol", ""),
+                                    side = oo.optString("side", "BUY").uppercase(Locale.US),
+                                    orderId = oo.optString("exchange_order_id", oo.optString("intent_id", "")),
+                                    quantity = q,
+                                    unfilledQuantity = (q - appQ).coerceAtLeast(0.0),
+                                    price = oo.optDouble("avg_price", 0.0),
+                                    state = st,
+                                    orderType = "MARKET",
+                                    createdAt = oo.optLong("created_at", 0L) * 1000L
+                                ))
+                            }
+                        }
+                    }
+                    _liveDeltaOpenOrders.value = pendList
+                }
+                oConn.disconnect()
+            }
             _deltaLastRefreshMs.value = System.currentTimeMillis()
             _deltaMonitorStatus.value = "CONNECTED"
         } catch (e: Exception) {
-            _deltaMonitorStatus.value = "ERROR: ${e.message ?: "unavailable"}"
+            val rawErr = e.message ?: "unavailable"
+            val cleanErr = if (rawErr.contains("nitinalgo.comdelta")) rawErr.replace("nitinalgo.comdelta", "api.nitinalgo.com/v1/trading/delta/positions") else rawErr
+            _deltaMonitorStatus.value = "ERROR: $cleanErr"
         }
         return
     }
@@ -5740,7 +5753,7 @@ private suspend fun refreshLiveDeltaPositions() {
     // a whole for anything else, to keep the original no-arbitrary-text intent.
     fun safeDeltaFailure(error: Throwable?): String {
         if (error == null) return "Unknown"
-        val msg = error.message.orEmpty()
+        val msg = error?.message.orEmpty()
         val match = Regex("""\bHTTP\s+(\d{3})(?::\s(.{1,160}))?""").find(msg)
         val httpCode = match?.groupValues?.getOrNull(1)
         val detail = match?.groupValues?.getOrNull(2)?.trim()
@@ -5799,6 +5812,24 @@ private suspend fun refreshLiveDeltaPositions() {
         liveResult.isSuccess && ordersResult.isSuccess ->"CONNECTED"
         liveResult.isSuccess ->"PARTIAL: Positions fresh; orders ${safeDeltaFailure(ordersResult.exceptionOrNull())}"
         else ->"PARTIAL: Orders fresh; positions ${safeDeltaFailure(liveResult.exceptionOrNull())}"
+    }
+}
+
+private val _globalRefreshTick = MutableStateFlow(0)
+val globalRefreshTick: StateFlow<Int> = _globalRefreshTick.asStateFlow()
+
+fun refreshEntireApp() {
+    _globalRefreshTick.value = _globalRefreshTick.value + 1
+    fetchMarkets()
+    fetchCoinDCXBalance()
+    refreshLiveDeltaPositionsNow()
+    viewModelScope.launch(Dispatchers.IO) {
+        runCatching { refreshAutoExchangeBalance() }
+        runCatching {
+            if (autoExchangeName.value.equals("CoinDCX", true)) {
+                fetchRealBalances()
+            }
+        }
     }
 }
 
@@ -8819,6 +8850,50 @@ fun toggleBot() {
         stopBot()
     } else {
         startBot()
+    }
+}
+
+fun toggleBearishBot() {
+    val next = !_isBearishRunning.value
+
+    viewModelScope.launch(Dispatchers.IO) {
+        try {
+            val context = getApplication<Application>()
+            val session = com.example.mycompose.hello.ui.activeTenantSession(context)
+
+            if (session == null ||
+                session.first.isBlank() ||
+                session.second.isBlank()
+            ) return@launch
+
+            val mediaType = "application/json".toMediaType()
+            val body = """{"enabled":$next}""".toRequestBody(mediaType)
+
+            val baseUrl = (
+                prefs.getString("cloud_vps_url", null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "https://" + "api." + "nitinalgo.com"
+                ).trimEnd('/')
+
+            val request = okhttp3.Request.Builder()
+                .url("$baseUrl/v1/bearish/toggle")
+                .post(body)
+                .header("Authorization", "Bearer ${session.first}")
+                .header("X-Device-ID", session.second)
+                .header("Content-Type", "application/json")
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    _isBearishRunning.value = next
+                    prefs.edit()
+                        .putBoolean("bearish_bot_enabled", next)
+                        .apply()
+                }
+            }
+        } catch (_: Exception) {
+            // Request fail hone par purani state rahegi.
+        }
     }
 }
 

@@ -229,7 +229,7 @@ fun ProChartScreen(
 
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
+                            // databaseEnabled removed: deprecated WebSQL setting
 
                             allowFileAccess = true
                             allowContentAccess = true

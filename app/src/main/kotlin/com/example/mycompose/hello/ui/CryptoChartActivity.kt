@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION")
 package com.example.mycompose.hello.ui
 
 import android.annotation.SuppressLint
@@ -72,7 +73,7 @@ class CryptoChartActivity : Activity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                databaseEnabled = true
+                // databaseEnabled removed: deprecated WebSQL setting
                 javaScriptCanOpenWindowsAutomatically = true
                 mediaPlaybackRequiresUserGesture = false
                 cacheMode = WebSettings.LOAD_DEFAULT

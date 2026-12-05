@@ -95,3 +95,16 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-core:1.6.3")
     
 }
+
+
+tasks.register("autoCleanOldProjectFiles") {
+    doLast {
+        fileTree(rootProject.projectDir) {
+            include("**/*.bak", "**/*.bak_*", "**/*.old", "**/*.tmp", "**/*~")
+            exclude(".git/**", ".gradle/**", "**/build/**")
+        }.files.forEach { it.delete() }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn("autoCleanOldProjectFiles")
+}

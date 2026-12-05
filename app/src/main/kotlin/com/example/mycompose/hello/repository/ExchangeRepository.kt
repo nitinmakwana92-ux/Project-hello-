@@ -1021,10 +1021,7 @@ suspend fun tenantAiAnalyze(
         readTimeoutMs = 120000
     )
 
-    if (r.code == 401) {
-        clearTenantSession(ctx)
-        return@withContext null
-    }
+    if (r.code == 401) { return@withContext null }
 
     if (r.code !in 200..299) {
         android.util.Log.w(
@@ -1061,10 +1058,7 @@ private suspend fun tenantReadBalance(
         session = session
     )
 
-    if (r.code == 401) {
-        clearTenantSession(ctx)
-        return@withContext null
-    }
+    if (r.code == 401) { return@withContext null }
 
     if (r.code !in 200..299) {
         android.util.Log.e(
@@ -1178,9 +1172,7 @@ private suspend fun tenantConnectExchange(
         }
     }
 
-    if (r.code == 401) {
-        clearTenantSession(ctx)
-    }
+    // keep customer session persistent across transient 401s
 
     val message = runCatching {
         org.json.JSONObject(r.body).optString("message")
