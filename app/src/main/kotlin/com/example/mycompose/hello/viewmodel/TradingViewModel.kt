@@ -6572,11 +6572,39 @@ private suspend fun processTradingPipeline(sourceMarket:CryptoPrice, allowNewEnt
             is TradingSignal.STRONG_SELL, is TradingSignal.SELL -> if (openPositionForAi) {
                 signalForOrder = signal
             }
-            else -> {
-                if (_isBotRunning.value && allowNewEntries && !openPositionForAi && indicators.rsi < 70.0) {
-                    signalForOrder = TradingSignal.BUY("AutoBot Active Entry • RSI=${String.format(Locale.US, "%.1f", indicators.rsi)}", 75.0)
-                }
-            }
+            else -> Unit
+        }
+    }
+
+    // Final A-to-Z Full Analysis Confluence Gate for all new entries (Bot 1 & Bot 2)
+    if (!openPositionForAi && (signalForOrder is TradingSignal.BUY || signalForOrder is TradingSignal.STRONG_BUY)) {
+        val rawFlowFinal = deltaSnapshot?.let { liveFlowFromSnapshot(it) }
+        val buyF = (rawFlowFinal?.buyerVolume ?: 0.0) + (rawFlowFinal?.bidBookVolume ?: 0.0)
+        val sellF = (rawFlowFinal?.sellerVolume ?: 0.0) + (rawFlowFinal?.askBookVolume ?: 0.0)
+        val totF = buyF + sellF
+        val bPct = if (totF > 0.0) (buyF / totF) * 100.0 else 0.0
+        val isDeltaEx = selectedExchange.equals("DeltaIndia", true) || selectedExchange.equals("Delta", true)
+        val flowOk = if (isDeltaEx) (totF > 0.0 && bPct >= 62.0) else true
+        val trendOk = (indicators.ema21 <= 0.0 || market.lastPrice >= indicators.ema21) &&
+            (indicators.macd >= indicators.macdSignal) &&
+            (indicators.rsi in 28.0..68.0)
+        if (!flowOk || !trendOk) {
+            signalForOrder = TradingSignal.HOLD
+        }
+    }
+    if (!openPositionForAi && (signalForOrder is TradingSignal.SELL || signalForOrder is TradingSignal.STRONG_SELL)) {
+        val rawFlowFinal = deltaSnapshot?.let { liveFlowFromSnapshot(it) }
+        val buyF = (rawFlowFinal?.buyerVolume ?: 0.0) + (rawFlowFinal?.bidBookVolume ?: 0.0)
+        val sellF = (rawFlowFinal?.sellerVolume ?: 0.0) + (rawFlowFinal?.askBookVolume ?: 0.0)
+        val totF = buyF + sellF
+        val sPct = if (totF > 0.0) (sellF / totF) * 100.0 else 0.0
+        val isDeltaEx = selectedExchange.equals("DeltaIndia", true) || selectedExchange.equals("Delta", true)
+        val flowOk = if (isDeltaEx) (totF > 0.0 && sPct >= 62.0) else true
+        val trendOk = (indicators.ema21 > 0.0 && market.lastPrice <= indicators.ema21) &&
+            (indicators.macd <= indicators.macdSignal) &&
+            (indicators.rsi in 32.0..72.0)
+        if (!flowOk || !trendOk) {
+            signalForOrder = TradingSignal.HOLD
         }
     }
 
