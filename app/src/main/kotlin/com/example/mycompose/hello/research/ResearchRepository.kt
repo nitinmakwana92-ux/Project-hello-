@@ -71,8 +71,8 @@ object ResearchRepository {
                 "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,ripple,dogecoin,binancecoin,cardano,avalanche-2,chainlink,polkadot,the-open-network,near,sui,aptos,litecoin,bitcoin-cash,uniswap,cosmos,tron,stellar&sparkline=false"))
             (0 until arr.length()).map { i ->
                 val a = arr.getJSONObject(i)
-                MarketSnapshot(a.getString("id"), a.optString("name"), a.optString("symbol"),
-                    a.getDouble("current_price"), a.optDouble("price_change_percentage_24h", Double.NaN),
+                MarketSnapshot(a.optString("id", ""), a.optString("name"), a.optString("symbol"),
+                    a.optDouble("current_price", 0.0), a.optDouble("price_change_percentage_24h", Double.NaN),
                     a.optDouble("total_volume", 0.0), a.optDouble("high_24h", 0.0),
                     a.optDouble("low_24h", 0.0))
             }.filter { it.priceUsd.isFinite() && it.priceUsd > 0.0 }
