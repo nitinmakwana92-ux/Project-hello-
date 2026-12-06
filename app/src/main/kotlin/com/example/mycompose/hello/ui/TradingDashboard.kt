@@ -173,22 +173,13 @@ fun AppPullToRefreshBox(
 @Composable
 fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
     var showResearch by remember { mutableStateOf(false) }
-    // HELLO_CSV_AUDIT_UI_SAFE_PATCH_V1: offline-only view state
-    var showCsvAudit by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("🧞 Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = {
-                        showCsvAudit = !showCsvAudit
-                        showResearch = false
-                    }) {
-                        Text(if (showCsvAudit) "Market" else "CSV Audit", color = Color(0xFF74E0EE))
-                    }
-                    TextButton(onClick = {
                         showResearch = !showResearch
-                        showCsvAudit = false
                     }) {
                         Text(if (showResearch) "Market" else "🔬 Research", color = Color(0xFF74E0EE))
                     }
@@ -203,7 +194,6 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             modifier = Modifier.fillMaxSize().padding(padding)
         ) {
             when {
-                showCsvAudit -> DeltaCsvAuditScreen(onClose = { showCsvAudit = false })
                 showResearch -> MarketResearchScreen(onClose = { showResearch = false })
                 else -> CoinGeckoMarketScreen(viewModel)
             }
