@@ -5662,7 +5662,7 @@ private val lastBotPositionReconcileAt =
  * or be selected for another SELL.
  */
 private suspend fun refreshLiveDeltaPositions() {
-    val curExLabel = autoExchangeName.value.trim()
+    val curExLabel = resolveCustomerActiveExchange(autoExchangeName.value).trim()
     run {
         val ctxSpot = getApplication<Application>()
         val sessSpot = com.example.mycompose.hello.ui.activeTenantSession(ctxSpot)
