@@ -172,18 +172,10 @@ fun AppPullToRefreshBox(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
-    var showResearch by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("🧞 Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
-                actions = {
-                    TextButton(onClick = {
-                        showResearch = !showResearch
-                    }) {
-                        Text(if (showResearch) "Market" else "🔬 Research", color = Color(0xFF74E0EE))
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
@@ -193,10 +185,7 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             onRefresh = { viewModel.refreshEntireApp() },
             modifier = Modifier.fillMaxSize().padding(padding)
         ) {
-            when {
-                showResearch -> MarketResearchScreen(onClose = { showResearch = false })
-                else -> CoinGeckoMarketScreen(viewModel)
-            }
+            CoinGeckoMarketScreen(viewModel)
         }
     }
 }
