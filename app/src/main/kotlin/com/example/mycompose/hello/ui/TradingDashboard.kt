@@ -191,6 +191,47 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             }
         }
     }
+    if (updateUrl != null) {
+        AlertDialog(
+            onDismissRequest = { updateUrl = null },
+            containerColor = Color(0xFF101828),
+            title = {
+                Text(
+                    "🚀 New Update Available ($updateVer)",
+                    color = Color(0xFF00E676),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "A faster, cooler, and safer version of Pro Nitin Makwana is ready. Tap UPDATE NOW to install the latest update.",
+                    color = Color.White
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(updateUrl!!)
+                                )
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
+                ) {
+                    Text("UPDATE NOW ⬇️", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { updateUrl = null }) {
+                    Text("Later", color = Color(0xFF94A3B8))
+                }
+            }
+        )
+    }
     Scaffold(
         topBar = {
             Column {
