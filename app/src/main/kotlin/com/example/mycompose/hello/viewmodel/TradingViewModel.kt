@@ -3684,7 +3684,7 @@ class TradingViewModel(
             runCatching {
                 val ctx = getApplication<Application>()
                 val sess = com.example.mycompose.hello.ui.activeTenantSession(ctx) ?: return@runCatching
-                val exId = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "").let {
+                val exId = resolveCustomerActiveExchange(autoExchangeName.value).trim().lowercase(Locale.US).replace(" ", "").let {
                     when {
                         it.contains("delta") -> "delta"
                         it.contains("gate") -> "gateio"
