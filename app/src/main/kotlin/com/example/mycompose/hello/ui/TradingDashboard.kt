@@ -186,7 +186,7 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
                 }
                 if (remoteCode > curCode) {
                     updateVer = j.optString("versionName", "Latest")
-                    updateUrl = j.optString("apkUrl", "https://nitinalgo.com/ProNitinMakwana.apk")
+                    updateUrl = j.optString("apkUrl", "https://nitinalgo.com/Hello.apk")
                 }
             }
         }
