@@ -1245,6 +1245,18 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                             Spacer(Modifier.width(5.dp))
                                             Text(p.exchange.uppercase(Locale.US), color = Color(0xFF90A4AE), fontWeight = FontWeight.SemiBold, fontSize = 8.sp)
                                         }
+                                        Spacer(Modifier.width(5.dp))
+                                        val sideBg = if (isShort) Color(0xFFFF5252) else Color(0xFF00E676)
+                                        Surface(color = sideBg.copy(alpha = 0.18f), shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                if (isShort) "BOT 2 • SHORT" else "BOT 1 • LONG",
+                                                color = sideBg,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 8.sp,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                     Surface(color = pnlCol.copy(alpha = 0.14f), shape = RoundedCornerShape(5.dp)) {
                                         Text(String.format(Locale.US, "%+.4f (%+.2f%%)", p.unrealizedPnl, liveMovePct), color = pnlCol, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
