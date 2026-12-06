@@ -172,14 +172,53 @@ fun AppPullToRefreshBox(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
+    val ctx = LocalContext.current
+    var updateUrl by remember { mutableStateOf<String?>(null) }
+    var updateVer by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val raw = java.net.URL("https://nitinalgo.com/version.json?t=${System.currentTimeMillis()}").readText()
+                val j = org.json.JSONObject(raw)
+                val remoteCode = j.optInt("versionCode", 1)
+                val curCode = ctx.packageManager.getPackageInfo(ctx.packageName, 0).let {
+                    if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else @Suppress("DEPRECATION") it.versionCode
+                }
+                if (remoteCode > curCode) {
+                    updateVer = j.optString("versionName", "Latest")
+                    updateUrl = j.optString("apkUrl", "https://nitinalgo.com/ProNitinMakwana.apk")
+                }
+            }
+        }
+    }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("🧞 Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("🧞 Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                )
+                if (updateUrl != null) {
+                    Surface(
+                        color = Color(0xFF00C853),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            runCatching {
+                                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(updateUrl)))
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🚀 New Update v$updateVer Available", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("UPDATE NOW →", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
         }
-        // ✅ Bottom navigation puri tarah hata diya
     ) { padding ->
         AppPullToRefreshBox(
             onRefresh = { viewModel.refreshEntireApp() },
