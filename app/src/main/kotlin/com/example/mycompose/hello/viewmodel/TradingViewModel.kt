@@ -3924,8 +3924,8 @@ class TradingViewModel(
 
     private fun launchBotLoop(){
         if(botJob?.isActive==true) return
-        botJob=viewModelScope.launch {
-            Log.d("AUTO_BOT","REAL bot starting • exchange=${autoExchangeName.value}")
+        botJob=viewModelScope.launch(Dispatchers.IO) {
+            Log.d("AUTO_BOT","REAL bot starting (Cool VPS Offload Mode) • exchange=${autoExchangeName.value}")
             var deltaRecoveryDone=false
 
             while(isActive && _isBotRunning.value){
@@ -3961,6 +3961,13 @@ class TradingViewModel(
                         )
                     }
 
+                    // COOL-PHONE VPS OFFLOAD: When VPS 24/7 cloud bot is active, offload heavy CPU scanning to VPS
+                    if (com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) != null) {
+                        refreshLiveDeltaPositions()
+                        _pipelineStatus.value = "❄️ COOL CLOUD MODE • VPS 24/7 Bot Active (${autoExchangeName.value})"
+                        delay(10_000L)
+                        continue
+                    }
                     reconcilePendingRealOrders()
                     val state=_uiState.value
                     val marketAgeMs=System.currentTimeMillis()-lastLiveMarketSuccessMs
@@ -3978,7 +3985,7 @@ class TradingViewModel(
                             .sortedByDescending{it.volume24h}
                             .take(120)
                             .toList()
-                        val batchSize=minOf(8,universe.size)
+                        val batchSize=minOf(3,universe.size)
                         val candidates=if(universe.isEmpty()) emptyList() else {
                             val startIndex=scanCursor%universe.size
                             (0 until batchSize).map{universe[(startIndex+it)%universe.size]}
@@ -3991,7 +3998,7 @@ class TradingViewModel(
                         // dispatched independently by the existing authenticated
                         // router, allowing multiple qualified symbols to trade.
                         coroutineScope {
-                            val permits = kotlinx.coroutines.sync.Semaphore(4)
+                            val permits = kotlinx.coroutines.sync.Semaphore(2)
                             candidates.map { market ->
                                 async(Dispatchers.Default) {
                                     permits.acquire()
