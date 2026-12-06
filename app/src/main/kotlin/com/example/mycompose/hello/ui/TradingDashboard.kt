@@ -1249,11 +1249,12 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                         val sideBg = if (isShort) Color(0xFFFF5252) else Color(0xFF00E676)
                                         Surface(color = sideBg.copy(alpha = 0.18f), shape = RoundedCornerShape(4.dp)) {
                                             Text(
-                                                if (isShort) "BOT 2 • SHORT" else "BOT 1 • LONG",
+                                                if (isShort) "SHORT" else "LONG",
                                                 color = sideBg,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 8.sp,
                                                 maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                         }
