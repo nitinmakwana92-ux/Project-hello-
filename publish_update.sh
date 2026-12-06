@@ -1,3 +1,13 @@
+# AUTO_BUMP_CODE: always increment versionCode while keeping versionName 1.0
+python3 - <<'PYBUMP'
+import re, os
+gp = "app/build.gradle.kts" if os.path.exists("app/build.gradle.kts") else "app/build.gradle"
+t = open(gp, encoding="utf-8").read()
+mc = re.search(r'versionCode\s*=?\s*(\d+)', t)
+nc = (int(mc.group(1)) + 1) if mc else 5
+t = re.sub(r'versionCode\s*=?\s*\d+', f'versionCode = {nc}' if gp.endswith(".kts") else f'versionCode {nc}', t, count=1)
+open(gp, "w", encoding="utf-8").write(t)
+PYBUMP
 #!/usr/bin/env bash
 set -e
 cd /storage/emulated/0/NITINAndroidIDEProjects/hello
