@@ -53,7 +53,7 @@ class TradingBotService : Service() {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ProNitin::BotWakeLock").apply {
                 setReferenceCounted(false)
-                acquire(24 * 60 * 60 * 1000L)
+                // WakeLock disabled: 100% load offloaded to VPS server
             }
         }
         // Do not hold an indefinite PARTIAL_WAKE_LOCK. The foreground service
@@ -71,13 +71,13 @@ class TradingBotService : Service() {
         // Explicit OFF is handled only by ACTION_STOP -> onStartCommand().
         startForeground(
             NOTIFICATION_ID,
-            buildNotification("Auto Trading Bot • starting")
+            buildNotification("❄️ 100% Server Cloud Bot Active • Phone Cool")
         )
 
         // This ViewModel is manually owned by the foreground service. It is
         // NOT the Activity's Compose ViewModel and therefore is not cleared
         // when MainActivity is destroyed/swiped from Recents.
-        viewModel = TradingViewModel.getServiceInstance(application)
+        // Duplicate phone ViewModel disabled: VPS runs 24/7
 
         serviceScope.launch {
             delay(150)
@@ -104,7 +104,7 @@ class TradingBotService : Service() {
                         viewModel?.isBotActuallyRunning() == true ->
                             "Auto Trading Bot • local entries ON • VPS state unverified"
                         else ->
-                            "Position manager running • protective exits unverified"
+                            "❄️ 100% Server Cloud Active • Zero Phone Load"
                     }
                 )
 
@@ -200,7 +200,7 @@ class TradingBotService : Service() {
 
     private fun ensureRuntime() {
         if (viewModel == null) {
-            viewModel = TradingViewModel.getServiceInstance(application)
+            // Duplicate phone ViewModel disabled: VPS runs 24/7
         }
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

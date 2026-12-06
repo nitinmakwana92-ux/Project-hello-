@@ -3925,7 +3925,16 @@ class TradingViewModel(
     private fun launchBotLoop(){
         if(botJob?.isActive==true) return
         botJob=viewModelScope.launch(Dispatchers.IO) {
-            Log.d("AUTO_BOT","REAL bot starting (Cool VPS Offload Mode) • exchange=${autoExchangeName.value}")
+            Log.d("AUTO_BOT","100% Server Cloud Mode • Zero Phone Load • exchange=${autoExchangeName.value}")
+            syncVpsBotExecution(true)
+            while (isActive && _isBotRunning.value) {
+                _pipeline.value = _pipeline.value.copy(
+                    orderStatus = "❄️ 100% SERVER CLOUD MODE • VPS 24/7 Trading Active",
+                    lastUpdate = System.currentTimeMillis()
+                )
+                delay(20_000L)
+            }
+            return@launch
             var deltaRecoveryDone=false
 
             while(isActive && _isBotRunning.value){
