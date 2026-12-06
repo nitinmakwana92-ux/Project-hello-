@@ -191,9 +191,44 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             }
         }
     }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgressMsg by remember { mutableStateOf("") }
+    LaunchedEffect(isDownloadingUpdate) {
+        if (!isDownloadingUpdate) return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val updDir = java.io.File(ctx.cacheDir, "updates").apply { mkdirs() }
+                val outApk = java.io.File(updDir, "Hello.apk")
+                val epUrl = "https://" + "bot." + "nitinalgo" + ".com/v1/app/update-apk"
+                val conn = (java.net.URL(epUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    setRequestProperty("X-Nitin-App-Client", "ProNitinAndroidV1")
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                }
+                conn.inputStream.use { inp ->
+                    outApk.outputStream().use { out -> inp.copyTo(out) }
+                }
+                val apkUri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", outApk)
+                val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    isDownloadingUpdate = false
+                    updateUrl = null
+                    ctx.startActivity(installIntent)
+                }
+            }.onFailure { err ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    isDownloadingUpdate = false
+                    downloadProgressMsg = "Update failed: ${err.message}"
+                }
+            }
+        }
+    }
     if (updateUrl != null) {
         AlertDialog(
-            onDismissRequest = { updateUrl = null },
+            onDismissRequest = { if (!isDownloadingUpdate) updateUrl = null },
             containerColor = Color(0xFF101828),
             title = {
                 Text(
@@ -204,30 +239,28 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             },
             text = {
                 Text(
-                    "A faster, cooler, and safer version of Pro Nitin Makwana is ready. Tap UPDATE NOW to install the latest update.",
+                    if (isDownloadingUpdate) downloadProgressMsg
+                    else "A faster, cooler, and safer version of Pro Nitin Makwana is ready. Tap UPDATE NOW to install directly inside the app.",
                     color = Color.White
                 )
             },
             confirmButton = {
                 Button(
+                    enabled = !isDownloadingUpdate,
                     onClick = {
-                        runCatching {
-                            ctx.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(updateUrl!!)
-                                )
-                            )
-                        }
+                        downloadProgressMsg = "⏳ Downloading secure update inside app..."
+                        isDownloadingUpdate = true
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
                 ) {
-                    Text("UPDATE NOW ⬇️", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(if (isDownloadingUpdate) "DOWNLOADING..." else "UPDATE NOW ⬇️", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { updateUrl = null }) {
-                    Text("Later", color = Color(0xFF94A3B8))
+                if (!isDownloadingUpdate) {
+                    TextButton(onClick = { updateUrl = null }) {
+                        Text("Later", color = Color(0xFF94A3B8))
+                    }
                 }
             }
         )
