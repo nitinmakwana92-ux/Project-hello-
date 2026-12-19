@@ -59,7 +59,7 @@ private fun mapToOfficialTradingViewSymbol(symbol: String, exchange: String): St
     if (raw.endsWith("USDT")) return "BINANCE:" + raw
     if (raw.endsWith("USD")) {
         val base = raw.removeSuffix("USD")
-        val cryptoSet = setOf("BTC", "ETH", "SOL", "XRP", "TRX", "ADA", "DOGE", "BNB", "AVAX", "LINK", "DOT", "MATIC", "POL", "LTC", "SUI", "PEPE", "SHIB", "TON", "NEAR", "APT", "ARB", "OP", "ATOM", "UNI", "FIL", "AAVE", "INJ", "RENDER", "FET", "TIA")
+        val cryptoSet = setOf("BTC", "ETH", "SOL", "XRP", "TRX", "ADA", "DOGE", "BNB", "AVAX", "LINK", "DOT", "MATIC", "POL", "LTC", "SUI", "PEPE", "SHIB", "TON", "NEAR", "APT", "ARB", "OP", "ATOM", "UNI", "FIL", "AAVE", "INJ", "RENDER", "FET", "TIA", "RUNE", "SEI", "WIF", "BONK", "FLOKI", "GALA", "SAND", "MANA", "ALGO", "VET", "ICP", "HBAR", "XLM", "JUP", "PYTH", "STRK", "ENA", "ONDO", "WLD", "ORDI", "CRV", "LDO", "MKR", "SNX", "COMP", "SUSHI", "GRT", "IMX", "STX", "KAS", "FTM", "EGLD", "THETA", "AXS", "CHZ", "ENJ", "ZIL", "BAT", "ZEC", "DASH", "XMR", "EOS", "XTZ", "NEO", "IOTA", "KAVA", "ROSE", "ONE", "CELO", "ANKR", "SKL", "STORJ", "1INCH", "DYDX", "GMX", "PENDLE", "BLUR", "MEME", "JTO", "TIA", "ALT", "PIXEL", "PORTAL", "AEVO", "ETHFI", "BOME", "W", "TNSR", "SAGA", "TAO", "OMNI", "REZ", "BB", "NOT", "IO", "ZK", "LISTA", "ZRO", "BLAST", "BANANA", "RENDER", "TON", "DOGS", "CATI", "HMSTR", "EIGEN", "SCR", "GOAT", "ACT", "PNUT", "MOVE", "ME", "USUAL", "PENGU", "BIO", "TRUMP", "MELANIA", "BERA", "IP", "KAITO", "RED", "GPS", "SHELL", "BMT", "FORM", "NIL", "PARTI", "GUN", "BABY", "KERNEL", "WCT", "HYPER", "INIT", "SIGN", "STO", "SYRUP", "NXPC", "SOPH", "HUMA", "RESOLV", "HOME", "SPK", "NEWT", "SAHARA")
         return if (base in cryptoSet) "BINANCE:${base}USDT" else raw
     }
     return "BINANCE:${raw}USDT"
@@ -113,8 +113,8 @@ fun ProLiveChartDialog(trade: BotTrade, currentPriceOf: (String) -> Double, onDi
 
     val embedUrl = remember(tvSymbol) {
         val enc = URLEncoder.encode(tvSymbol, "UTF-8")
-        val studies = URLEncoder.encode("MASimple@tv-basicstudies\u001fMACD@tv-basicstudies\u001fRSI@tv-basicstudies", "UTF-8")
-        "https://tradingview.com" + "/widgetembed/?frameElementId=tradingview_widget&symbol=$enc&interval=15&hidesidetoolbar=0&symboledit=1&saveimage=0&toolbarbg=131722&studies=$studies&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&locale=en"
+        val studies = URLEncoder.encode("MASimple@tv-basicstudies", "UTF-8")
+        "https://tradingview.com" + "/widgetembed/?frameElementId=tradingview_widget&symbol=$enc&interval=60&hidesidetoolbar=1&symboledit=1&saveimage=0&toolbarbg=131722&studies=$studies&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&range=3D&locale=en"
     }
 
     Surface(modifier = Modifier.fillMaxSize().zIndex(999f), color = Color(0xFF131722)) {

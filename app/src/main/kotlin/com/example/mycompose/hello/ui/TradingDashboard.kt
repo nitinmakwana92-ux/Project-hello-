@@ -412,7 +412,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     // VPS history and summary are requested for the selected exchange only.
     val effectiveOrderHistory = vpsOrderHistory.filter { o ->
         val raw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
-        val normalized = if (raw in setOf("deltaindia", "deltadia")) "delta" else raw
+        val normalized = if (raw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else raw
         normalized == activeExchangeKey
     }
     val stats = vpsStats ?: MarketStats()
@@ -923,15 +923,40 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
 
         val realExOrders = effectiveOrderHistory.filter { o ->
             val exRaw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
-            val ex = if (exRaw in setOf("deltaindia", "deltadia")) "delta" else exRaw
+            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
             val st = o.optString("state", "").uppercase(java.util.Locale.US)
             ex == activeExchangeKey && st in setOf("FILLED", "CLOSED", "PARTIAL")
         }
-        val realBuyCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "BUY" }
-        val realSellCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "SELL" }
-        val histPnls = realExOrders.mapNotNull { o ->
-            val pnl = o.optDouble("realized_pnl", o.optDouble("pnl", Double.NaN))
-            if (pnl.isFinite() && pnl != 0.0) pnl else null
+        val exBotTrades = trades.filter { t ->
+            val exRaw = t.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
+            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
+            ex == activeExchangeKey || (ex.isEmpty() && activeExchangeKey == "delta")
+        }
+        val deltaPosList = liveDeltaPositions.filter { dp ->
+            val exRaw = dp.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
+            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
+            (ex == activeExchangeKey || (ex.isEmpty() && activeExchangeKey == "delta")) && dp.quantity > 0.0
+        }
+        val deltaOrdList = if (activeExchangeKey == "delta") liveDeltaOpenOrders else emptyList()
+        val realBuyCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "BUY" } +
+            exBotTrades.count { it.type.equals("BUY", true) || it.type.equals("LONG", true) } +
+            deltaPosList.count { it.side.equals("BUY", true) || it.side.equals("LONG", true) } +
+            deltaOrdList.count { it.side.equals("BUY", true) }
+        val realSellCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "SELL" } +
+            exBotTrades.count { it.type.equals("SELL", true) || it.type.equals("SHORT", true) } +
+            deltaPosList.count { it.side.equals("SELL", true) || it.side.equals("SHORT", true) } +
+            deltaOrdList.count { it.side.equals("SELL", true) }
+        val histPnls = buildList {
+            realExOrders.forEach { o ->
+                val pnl = o.optDouble("realized_pnl", o.optDouble("pnl", Double.NaN))
+                if (pnl.isFinite() && pnl != 0.0) add(pnl)
+            }
+            exBotTrades.forEach { t ->
+                if (t.profitLoss.isFinite() && t.profitLoss != 0.0) add(t.profitLoss)
+            }
+            deltaPosList.forEach { dp ->
+                if (dp.unrealizedPnl.isFinite() && dp.unrealizedPnl != 0.0) add(dp.unrealizedPnl)
+            }
         }
         val realWinCount = histPnls.count { it > 0.0 }
         val realLossCount = histPnls.count { it < 0.0 }
@@ -1240,7 +1265,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
 
                     val ordExLabel = viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CoinDCX" }
                     val rawExFilter = ordExLabel.trim().lowercase(java.util.Locale.US).replace(" ", "")
-                    val activeExFilter = if (rawExFilter in setOf("deltaindia", "deltadia")) "delta" else rawExFilter
+                    val activeExFilter = if (rawExFilter in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else rawExFilter
                     var live46Marks by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
                     runCatching { val sp = context.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE); com.example.mycompose.hello.exchanges.ExchangeLiveHttp.setAuth(sp.getString("session_token", "") ?: "", sp.getString("device_id", "") ?: "") }
                     LaunchedEffect(activeExchangeKey) {
@@ -1302,7 +1327,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         if (livePx != null && livePx > 0.0) pos.copy(markPrice = livePx) else pos
                     }.filter { pos ->
                         val posExRaw = pos.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
-                        val posEx = if (posExRaw in setOf("deltaindia", "deltadia")) "delta" else posExRaw
+                        val posEx = if (posExRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else posExRaw
                         posEx.isEmpty() || activeExFilter.isEmpty() || activeExFilter == "exchange" || (if (vpsConnectedExchanges.size > 1) vpsConnectedExchanges.any { val n = it.trim().lowercase(java.util.Locale.US).replace(" ", ""); (if (n in setOf("deltadia", "deltaindia")) "delta" else n) == posEx } else posEx == activeExFilter)
                     }
                     Row(
@@ -1360,7 +1385,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val rawMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 else 0.0
                         val roePct = rawMovePct * posLev
                         val liveDiffUsdt = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) * p.quantity) else p.unrealizedPnl
-                        val displayPnlVal = if (p.unrealizedPnl != 0.0) p.unrealizedPnl else if (isCdxPos) (liveDiffUsdt * 106.0) else liveDiffUsdt
+                        val displayPnlVal = if (isCdxPos && p.symbol.endsWith("/USDT", true) && liveDiffUsdt != 0.0) (liveDiffUsdt * 106.0) else if (p.unrealizedPnl != 0.0) p.unrealizedPnl else liveDiffUsdt
                         val pnlCol = if (displayPnlVal >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252)
                         Box(
                             modifier = Modifier
