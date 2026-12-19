@@ -1,0 +1,27 @@
+name: Android Kotlin Auto-Verify & Clean Repo
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build_and_clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auto-Remove Old & Duplicate Files from Git
+        run: |
+          find . -maxdepth 5 \( -name "*.bak" -o -name "*.bak_*" -o -name "*.old" -o -name "*.tmp" -o -name "*~" \) -not -path "./.git/*" -exec git rm -f --ignore-unmatch {} +
+          if ! git diff --cached --quiet; then
+            git config user.name "nitin-auto-cleaner"
+            git config user.email "bot@nitinalgo.com"
+            git commit -m "chore: auto-remove old/backup files"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Gradle Build & Kotlin Bug Check
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
