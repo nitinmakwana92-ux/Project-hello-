@@ -2170,7 +2170,15 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
         }
     }
 
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    val commitAndExit = {
+        ctx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).edit().putString("auto_trade_exchange", sel.name).putString("auto_exchange", sel.name).putString("auto_exchange_name", sel.name).commit()
+        ctx.getSharedPreferences("exchange_credentials_v4", android.content.Context.MODE_PRIVATE).edit().putString("selected_exchange", sel.name).commit()
+        ctx.getSharedPreferences("nitin_algo_bot_persistent_state_v1", android.content.Context.MODE_PRIVATE).edit().putString("auto_exchange_name", sel.name).commit()
+        viewModel.setAutoTradingExchange(sel.name)
+        viewModel.autoReconnectSavedExchange()
+        onDismiss()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = commitAndExit, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2194,7 +2202,7 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                         Text(if (connected)"● LIVE • ${sel.name}"else"● ${connectStatus.take(14)}", color = if (connected) Color(0xFF0ECB81) else Color(0xFFFFB300), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) 
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("✖", color = Color(0xFF848E9C), fontSize = 20.sp, modifier = Modifier.clickable { onDismiss() })
+                    Text("✖", color = Color(0xFF848E9C), fontSize = 20.sp, modifier = Modifier.clickable { commitAndExit() })
                 }
                 Spacer(Modifier.height(8.dp))
                 
@@ -2227,6 +2235,9 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                     selected = sel,
                     onExchangeSelected = { ex -> 
                         sel = ex
+                        ctx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).edit().putString("auto_trade_exchange", ex.name).putString("auto_exchange", ex.name).commit()
+                        ctx.getSharedPreferences("exchange_credentials_v4", android.content.Context.MODE_PRIVATE).edit().putString("selected_exchange", ex.name).commit()
+                        ctx.getSharedPreferences("nitin_algo_bot_persistent_state_v1", android.content.Context.MODE_PRIVATE).edit().putString("auto_exchange_name", ex.name).commit()
                         viewModel.setAutoTradingExchange(ex.name)
                         phase ="idle"
                         result =""
@@ -2269,6 +2280,9 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                             )
                             connected = r.startsWith("✅")
                             if (connected) {
+                                ctx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).edit().putString("auto_trade_exchange", sel.name).putString("auto_exchange", sel.name).commit()
+                                ctx.getSharedPreferences("exchange_credentials_v4", android.content.Context.MODE_PRIVATE).edit().putString("selected_exchange", sel.name).commit()
+                                ctx.getSharedPreferences("nitin_algo_bot_persistent_state_v1", android.content.Context.MODE_PRIVATE).edit().putString("auto_exchange_name", sel.name).commit()
                                 viewModel.setAutoTradingExchange(sel.name)
                                 // Persist credentials for this exact exchange before the dialog closes.
                                 val saved = saveExchangeCredentialsLocal(

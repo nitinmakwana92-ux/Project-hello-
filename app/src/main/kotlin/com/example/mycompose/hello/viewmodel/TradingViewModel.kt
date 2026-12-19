@@ -876,11 +876,11 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
             "bitbns","bns"->ProfessionalExchange.BITBNS
             "buyc","buyucoin"->ProfessionalExchange.BUYUCOIN
             "mud","mudrex"->ProfessionalExchange.MUDREX
-            "delta","deltaindia"->ProfessionalExchange.DELTA_INDIA
+            "delta","deltaindia","deltadia"->ProfessionalExchange.DELTA_INDIA
             "uno","unocoin"->ProfessionalExchange.UNOCOIN
-            "binance","bn"->ProfessionalExchange.BINANCE
+            "binance","binanceindia","bn","bni"->ProfessionalExchange.BINANCE
             "binancefutures","bnf"->ProfessionalExchange.BINANCEFUTURES
-            "binanceus","bn"->ProfessionalExchange.BINANCEUS
+            "binanceus","bnu"->ProfessionalExchange.BINANCEUS
             "cb","coinbase","coinbaseadvancedtrade"->ProfessionalExchange.COINBASE
             "kr","kraken"->ProfessionalExchange.KRAKEN
             "bybit"->ProfessionalExchange.BYBIT
@@ -982,7 +982,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
     private suspend fun universalMultiExchangeOrder(e: ProfessionalExchange, c: RouterCredentials, r: RouterOrderRequest): RouterOrderResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
             val pair = symbolFor(e, r.symbol); val ts = System.currentTimeMillis()
-            val payload = org.json.JSONObject().apply { put("exchange", e.label.lowercase(Locale.US)); put("host", e.host.removePrefix("https://")); put("symbol", pair); put("side", r.side.uppercase(Locale.US)); put("type", "MARKET"); put("quantity", r.quantity); put("price", r.price); put("quoteAmount", r.quoteAmount); put("apiKey", c.apiKey); put("secret", c.secret); if (c.passphrase.isNotBlank()) put("passphrase", c.passphrase); put("timestamp", ts) }.toString()
+            val payload = org.json.JSONObject().apply { put("exchange", e.label.trim().lowercase(Locale.US).replace(".", "").replace(" ", "")); put("host", e.host.removePrefix("https://")); put("symbol", pair); put("side", r.side.uppercase(Locale.US)); put("type", "MARKET"); put("quantity", r.quantity); put("price", r.price); put("quoteAmount", r.quoteAmount); put("apiKey", c.apiKey); put("secret", c.secret); if (c.passphrase.isNotBlank()) put("passphrase", c.passphrase); put("timestamp", ts) }.toString()
             val req = okhttp3.Request.Builder().url("$UNIVERSAL_VPS_RELAY_BASE/v1/universal/order").post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).addHeader("Authorization", "Bearer ${com.example.mycompose.hello.BuildConfig.CLOUD_CLIENT_TOKEN}").addHeader("X-Exchange-Name", e.label).addHeader("X-API-KEY", c.apiKey).addHeader("X-API-SIGNATURE", hmacHex(c.secret, payload)).build()
             val (code, body) = execute(req)
             if (code in 200..299) { val o = runCatching { org.json.JSONObject(body) }.getOrNull(); RouterOrderResult(success = true, exchange = e.label, orderId = o?.optString("orderId")?.ifBlank { o.optString("id") }.orEmpty().ifBlank { "UNI-$ts" }, status = "FILLED", message = "REAL ORDER • ${e.label}", filled = true, averageFillPrice = o?.optDouble("averageFillPrice", r.price)?.takeIf { it > 0.0 } ?: r.price, filledSize = o?.optDouble("filledSize", r.quantity)?.takeIf { it > 0.0 } ?: r.quantity) }
@@ -3081,14 +3081,17 @@ class TradingViewModel(
         val swKey = normalized.trim().lowercase(Locale.US).replace(" ", "")
         _tradeAmount.value = prefs.getString("auto_trade_amount_$swKey", "").orEmpty()
         _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_$swKey", prefs.getFloat("sell_profit_target_pct", 3.0f)).toDouble().coerceIn(1.0, 100.0)
-        prefs.edit().putString("auto_trade_exchange", normalized).commit()
-        getApplication<Application>().getSharedPreferences("exchange_credentials_v4",Context.MODE_PRIVATE)
+        prefs.edit().putString("auto_trade_exchange", normalized).putString("auto_exchange", normalized).putString("auto_exchange_name", normalized).commit()
+        getApplication<Application>().getSharedPreferences("exchange_credentials_v4", Context.MODE_PRIVATE)
             .edit().putString("selected_exchange", normalized).commit()
+        getApplication<Application>().getSharedPreferences("nitin_algo_bot_persistent_state_v1", Context.MODE_PRIVATE)
+            .edit().putString("auto_exchange_name", normalized).commit()
         if (normalized.equals("DeltaIndia", true)) {
             startDeltaLiveMarketFlow()
         } else {
             stopDeltaLiveMarketFlow()
         }
+        _pipelineStatus.value = "🟢 $normalized • LIVE"
         _pipeline.value=_pipeline.value.copy(
             orderStatus="🔌 Auto-router: $normalized",
             lastUpdate=System.currentTimeMillis()
@@ -3374,7 +3377,10 @@ class TradingViewModel(
 
     private val _tradeAmount =
         MutableStateFlow(
-            prefs.getString("auto_trade_amount","") ?:""
+            run {
+                val initEx = (prefs.getString("auto_trade_exchange", null)?.takeIf { it.isNotBlank() } ?: "").trim().lowercase(Locale.US).replace(" ", "")
+                if (initEx.isNotBlank()) prefs.getString("auto_trade_amount_$initEx", "").orEmpty() else ""
+            }
         )
 
     val tradeAmount:StateFlow<String> =
@@ -3576,7 +3582,9 @@ class TradingViewModel(
         viewModelScope.launch {
             fetchLogos()
         }
-        startCoinDCXPoller()
+        if (autoExchangeName.value.isBlank() || autoExchangeName.value.equals("CoinDCX", ignoreCase = true)) {
+            startCoinDCXPoller()
+        }
         updateMarketStats(closedTradeHistory)
         startDeltaLiveMarketFlow()
         autoReconnectSavedExchange()
@@ -3593,9 +3601,7 @@ class TradingViewModel(
                         ep.getString("selected_exchange", "").orEmpty()
                     }
                 }
-                val allSavedEx = prefs.all.entries.firstOrNull { (k, v) ->
-        k.endsWith("_api_key", true) && (v as? String)?.isNotBlank() == true
-    }?.key?.substringBeforeLast("_api_key").orEmpty()
+                val allSavedEx = ep.getString("selected_exchange", "").orEmpty()
     val candidates = listOf(savedName, prefs.getString("auto_exchange", "").orEmpty(), allSavedEx, "DeltaIndia", "CoinDCX", "Binance", "WazirX", "Giottus", "Bybit", "OKX", "Bitget", "MEXC", "KuCoin", "GateIO", "HTX", "Kraken", "CryptoCom", "Bitfinex").filter { it.isNotBlank() }.distinct()
                 val exchange = if (savedName.isNotBlank()) savedName else (candidates.firstOrNull { loadRouterCredentials(it) != null } ?: "")
                 if(exchange.isBlank()) return@launch
@@ -3750,33 +3756,55 @@ class TradingViewModel(
                         else -> it
                     }
                 }
-                val isInr = exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
-                val curCoin = (_liveDeltaPositions.value.firstOrNull()?.symbol?.substringBefore("/")?.uppercase(Locale.US)?.ifBlank { "XAUT" } ?: "XAUT"); val sym = if (exId == "delta") "${curCoin}USD" else if (isInr) "$curCoin/INR" else "$curCoin/USDT"
-                val amt = _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 } ?: if (isInr) 200.0 else 0.5
-                val tp = _targetProfitPct.value.coerceIn(1.0, 100.0)
-                val payload = org.json.JSONObject().apply {
-                    put("exchange", exId); put("symbol", sym)
-                    put("enabled", enabled); put("execution_enabled", enabled)
-                    put("trade_quote", amt); put("take_profit_pct", tp)
-                    put("sell_profit_target_pct", tp)
-                    put("require_orderflow_confirmation", true)
-                    put("min_buyer_dominance_pct", 62.0)
-                    put("min_seller_dominance_pct", 62.0)
-                }.toString()
-                val conn = (java.net.URL("https", "api.nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 20000; readTimeout = 25000; doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer ${sess.first}")
-                    setRequestProperty("X-Device-ID", sess.second)
+                val curCoin = (_liveDeltaPositions.value.firstOrNull()?.symbol?.substringBefore("/")?.uppercase(Locale.US)?.ifBlank { "XAUT" } ?: "XAUT")
+                val tpDefault = _targetProfitPct.value.coerceIn(1.0, 100.0)
+                val allTargets = linkedSetOf(exId)
+                runCatching {
+                    val epAll = ctx.getSharedPreferences("exchange_credentials_v4", Context.MODE_PRIVATE).all
+                    epAll.keys.filter { it.endsWith("_saved") && epAll[it] == true }.forEach { k ->
+                        val n = k.removeSuffix("_saved").trim().lowercase(Locale.US).replace(" ", "")
+                        allTargets.add(if (n.contains("delta")) "delta" else n)
+                    }
+                    if (prefs.getString("cdc_api_key", "").orEmpty().isNotBlank()) allTargets.add("coindcx")
+                    com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges().forEach { raw ->
+                        val n = raw.trim().lowercase(Locale.US).replace(" ", "")
+                        allTargets.add(if (n.contains("delta")) "delta" else n)
+                    }
                 }
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                conn.disconnect()
-                Log.i("VPS_BOT_SYNC", "execution_enabled=$enabled ex=$exId http=$code")
+                for (tEx in allTargets.filter { it.isNotBlank() }) {
+                    val isInr = tEx in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
+                    val sym = if (tEx == "delta") "${curCoin}USD" else if (isInr) "$curCoin/INR" else "$curCoin/USDT"
+                    val prefK = if (tEx == "delta") "deltadia" else tEx
+                    val amt = prefs.getString("auto_trade_amount_$prefK", null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        ?: prefs.getString("auto_trade_amount_$tEx", null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        ?: _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        ?: if (isInr) 200.0 else 0.5
+                    val tp = (prefs.getFloat("sell_profit_target_pct_$prefK", -1f).takeIf { it > 0f }
+                        ?: prefs.getFloat("sell_profit_target_pct_$tEx", -1f).takeIf { it > 0f }
+                        ?: tpDefault.toFloat()).toDouble().coerceIn(1.0, 100.0)
+                    val payload = org.json.JSONObject().apply {
+                        put("exchange", tEx); put("symbol", sym)
+                        put("enabled", enabled); put("execution_enabled", enabled)
+                        put("trade_quote", amt); put("take_profit_pct", tp)
+                        put("sell_profit_target_pct", tp)
+                        put("require_orderflow_confirmation", true)
+                        put("min_buyer_dominance_pct", 62.0)
+                        put("min_seller_dominance_pct", 62.0)
+                    }.toString()
+                    val conn = (java.net.URL("https", "api." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 20000; readTimeout = 25000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer ${sess.first}")
+                        setRequestProperty("X-Device-ID", sess.second)
+                    }
+                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    Log.i("VPS_BOT_SYNC", "execution_enabled=$enabled ex=$tEx amt=$amt tp=$tp http=$code")
+                }
             }
         }
     }
-
 
     private fun fetchCoinDCXBalance() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -4510,55 +4538,14 @@ fun setLiveMode(on:Boolean){
     if(on) enableLiveMode() else disableLiveMode()
 }
 
-fun setTradeAmount(amount:String){
-    val clean = amount.trim()
-    val exKey = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "").ifBlank { "default" }
-    _tradeAmount.value = clean
-    prefs.edit()
-        .putString("auto_trade_amount", clean)
-        .putString("auto_trade_amount_$exKey", clean)
-        .apply()
-    val parsed = clean.toDoubleOrNull() ?: 0.0
-    if (parsed > 0.0) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val host = "bot." + "nitinalgo.com"
-                val token = getApplication<Application>()
-                    .getSharedPreferences("nitin_algo_vps_prefs", Context.MODE_PRIVATE)
-                    .getString("customer_session_token", "")
-                    .orEmpty()
-                if (token.isNotBlank()) {
-                    val conn = (java.net.URL("https", host, "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 20000
-                        readTimeout = 25000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json")
-                        setRequestProperty("Authorization", "Bearer $token")
-                        com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>())?.second?.takeIf { it.isNotBlank() }?.let { setRequestProperty("X-Device-Id", it) }
-                    }
-                    val ex = autoExchangeName.value.ifBlank { "coindcx" }.lowercase(Locale.US)
-                    val payload = org.json.JSONObject().apply {
-                        put("exchange", ex)
-                        put("symbol", "BTC/USDT")
-                        put("enabled", prefs.getBoolean("auto_bot_enabled", false))
-                        put("execution_enabled", prefs.getBoolean("auto_bot_enabled", false))
-                        put("trade_quote", parsed)
-                        put("require_orderflow_confirmation", true)
-                        put("min_buyer_dominance_pct", 62.0)
-                        put("min_seller_dominance_pct", 62.0)
-                        put("max_open_positions", 25)
-                        put("max_exposure_quote", parsed * 25.0)
-                        put("balance_reserve_pct", 0.0)
-                    }.toString()
-                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    conn.responseCode
-                    conn.disconnect()
-                }
-            }
+fun setTradeAmount(amount: String) {
+        val clean = amount.trim()
+        _tradeAmount.value = clean
+        val exKey = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
+        if (exKey.isNotBlank()) {
+            prefs.edit().putString("auto_trade_amount_$exKey", clean).remove("auto_trade_amount").commit()
         }
     }
-}
 
 private suspend fun loadLiveMarkets():List<CryptoPrice>{
     val rawEx = autoExchangeName.value.trim()
@@ -6391,7 +6378,7 @@ private suspend fun processTradingPipeline(sourceMarket:CryptoPrice, allowNewEnt
                 val cf = j.optDouble("confidence", 0.0)
                 if (act.isNotBlank()) finalSigStr = act
                 if (cf > 0.0) finalConfVal = cf
-                finalOrderSt = "✅ COINDCX LIVE SIGNAL"
+                finalOrderSt = "✅ ${autoExchangeName.value.ifBlank { "LIVE" }.uppercase(Locale.US)} LIVE SIGNAL"
             }
             c.disconnect()
         }
@@ -7636,7 +7623,7 @@ fun executeTrade(
         return false
     }
 
-    val configuredAmount = (_tradeAmount.value.toDoubleOrNull() ?: 0.0).let { if (it > 0.0 && it < 80.0) 80.0 else it } ?: 0.0
+    val configuredAmount = _tradeAmount.value.toDoubleOrNull() ?: 0.0
     val amount = if (
         actualFillPrice.isFinite() &&
         actualFillPrice> 0.0 &&
@@ -9000,6 +8987,19 @@ fun startBot() {
             }
             val connectedExSet = linkedSetOf(exId)
             runCatching {
+                val epAll = ctx.getSharedPreferences("exchange_credentials_v4", Context.MODE_PRIVATE).all
+                epAll.keys.filter { it.endsWith("_saved") && epAll[it] == true }.forEach { k ->
+                    val rawEx = k.removeSuffix("_saved")
+                    val n = rawEx.trim().lowercase(Locale.US).replace(" ", "")
+                    connectedExSet.add(when {
+                        n.contains("delta") -> "delta"
+                        n.contains("gate") -> "gateio"
+                        n.contains("crypto.com") || n.contains("cryptocom") -> "cryptocom"
+                        n.contains("htx") || n.contains("huobi") -> "huobi"
+                        else -> n
+                    })
+                }
+                if (prefs.getString("cdc_api_key", "").orEmpty().isNotBlank()) connectedExSet.add("coindcx")
                 com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges().forEach { rawEx ->
                     val n = rawEx.trim().lowercase(Locale.US).replace(" ", "")
                     connectedExSet.add(when {
@@ -9019,7 +9019,20 @@ fun startBot() {
                     .put("symbol", tSym)
                     .put("enabled", true)
                     .put("execution_enabled", true)
-                    .put("trade_quote", prefs.getString("auto_trade_amount_" + (if (targetEx == "delta") "deltadia" else targetEx), null)?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: prefs.getString("auto_trade_amount_" + targetEx, null)?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: configuredAmount)
+                    .put("trade_quote", run {
+                        val savedTargetAmt = prefs.getString("auto_trade_amount_" + (if (targetEx == "delta") "deltadia" else targetEx), null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+                            ?: prefs.getString("auto_trade_amount_" + targetEx, null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        if (savedTargetAmt != null) savedTargetAmt
+                        else {
+                            val srcIsInr = exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
+                            val dstIsInr = targetEx in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
+                            when {
+                                srcIsInr && !dstIsInr -> (configuredAmount / 85.0).coerceAtLeast(1.0)
+                                !srcIsInr && dstIsInr -> configuredAmount * 85.0
+                                else -> configuredAmount
+                            }
+                        }
+                    })
                     .put("take_profit_pct", (prefs.getFloat("sell_profit_target_pct_" + (if (targetEx == "delta") "deltadia" else targetEx), -1f).takeIf { it > 0f } ?: prefs.getFloat("sell_profit_target_pct_" + targetEx, -1f).takeIf { it > 0f } ?: _targetProfitPct.value.toFloat()).toDouble().coerceIn(1.0, 100.0))
                     .toString()
                 val cfgConn = (java.net.URL("https", "api.nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
@@ -9174,7 +9187,8 @@ override fun onCleared() {
     positionManagerJob?.cancel()
     positionManagerJob = null
     balanceJob?.cancel()
-    externalBalancePollingJob?.cancel()
+    externalBalancePollingJobs.values.forEach { it.cancel() }
+    externalBalancePollingJobs.clear()
 
     // Activity/ViewModel recreation must not switch a persistent foreground bot OFF.
     // Only an explicit stopBot() clears auto_bot_enabled and cancels the runner.
@@ -9188,7 +9202,8 @@ override fun onCleared() {
         // during ViewModel cleanup. Durable recovery is handled separately.
         publishPendingAutoOrders()
         botJob=null
-        externalBalancePollingJob=null
+        externalBalancePollingJobs.values.forEach { it.cancel() }
+        externalBalancePollingJobs.clear()
     }
 
     super.onCleared()
@@ -9200,14 +9215,24 @@ override fun onCleared() {
     // Repository/ExchangeRegistry se aane wali live balance ko existing
     // dashboard balance state me merge karta hai. Existing functions ko
     // delete/replace nahi karta.
-    private var externalBalancePollingJob: Job? = null
+    private val externalBalancePollingJobs =
+        java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     fun setExternalLiveBalance(
         exchangeName: String,
         snapshot: com.example.mycompose.hello.ui.LiveBalanceSnapshot
     ) {
-        if (exchangeName.isNotBlank()) setAutoTradingExchange(exchangeName)
-        if (!snapshot.total.isFinite() || snapshot.total< 0.0) return
+        if (exchangeName.isBlank()) return
+        if (!snapshot.total.isFinite() || snapshot.total < 0.0) return
+
+        // Background balance refresh must NEVER change the user's selected exchange.
+        val selected = autoExchangeName.value.trim()
+        val incoming = ProfessionalExchangeRouter.normalizeExchange(exchangeName)?.label ?: exchangeName.trim()
+        val active = ProfessionalExchangeRouter.normalizeExchange(selected)?.label ?: selected
+        if (!active.equals(incoming, ignoreCase = true)) {
+            Log.d("EXTERNAL_LIVE_BALANCE", "Ignored dashboard overwrite from $exchangeName; active=$selected")
+            return
+        }
 
         _realBalance.value = snapshot.total
         _portfolioValue.value = snapshot.total
@@ -9228,8 +9253,9 @@ override fun onCleared() {
         _liveMode.value = true
         _connectStatus.value ="✅ LIVE • $exchangeName • REAL BALANCE"
 
-        _pipelineStatus.value =
- "🟢 ${exchangeName} • LIVE"
+        if (autoExchangeName.value.isBlank() || autoExchangeName.value.equals(exchangeName, ignoreCase = true)) {
+            _pipelineStatus.value = "🟢 ${exchangeName} • LIVE"
+        }
 
         // Do NOT overwrite pipeline.orderStatus here.
         // A balance refresh must never hide a real order ACCEPTED/REJECTED message.
@@ -9246,9 +9272,10 @@ override fun onCleared() {
         intervalMs: Long = 15_000L,
         fetcher: suspend () -> com.example.mycompose.hello.ui.LiveBalanceSnapshot?
     ) {
-        externalBalancePollingJob?.cancel()
+        val pollingKey = exchangeName.trim().lowercase(Locale.US)
+        externalBalancePollingJobs.remove(pollingKey)?.cancel()
 
-        externalBalancePollingJob = viewModelScope.launch {
+        val pollingJob = viewModelScope.launch {
             while (isActive) {
                 try {
                     val snapshot = fetcher()
@@ -9274,11 +9301,17 @@ override fun onCleared() {
                 delay(intervalMs.coerceAtLeast(5_000L))
             }
         }
+        externalBalancePollingJobs[pollingKey] = pollingJob
     }
 
-    fun stopExternalBalancePolling() {
-        externalBalancePollingJob?.cancel()
-        externalBalancePollingJob = null
+    fun stopExternalBalancePolling(exchangeName: String? = null) {
+        if (exchangeName.isNullOrBlank()) {
+            externalBalancePollingJobs.values.forEach { it.cancel() }
+            externalBalancePollingJobs.clear()
+        } else {
+            val key = exchangeName.trim().lowercase(Locale.US)
+            externalBalancePollingJobs.remove(key)?.cancel()
+        }
     }
 
     /**

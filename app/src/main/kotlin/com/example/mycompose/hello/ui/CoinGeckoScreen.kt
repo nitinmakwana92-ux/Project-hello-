@@ -2687,15 +2687,8 @@ fun AccountCard(
             )
 
             val accCtx = LocalContext.current
-            val activeExLower = remember(accCtx) {
-                val p1 = accCtx.getSharedPreferences("nitin_algo_bot_persistent_state_v1", android.content.Context.MODE_PRIVATE).getString("auto_exchange_name", "").orEmpty()
-                val p2 = accCtx.getSharedPreferences("exchange_credentials_v4", android.content.Context.MODE_PRIVATE).getString("selected_exchange", "").orEmpty()
-                (p1.ifBlank { p2 }).trim().lowercase(Locale.US)
-            }
-            val repoEx = remember(accCtx) {
-                runCatching { listOf("nitin_exchange_vault_v1", "exchange_prefs", "trading_prefs", "nitin_algo_bot_persistent_state_v1").flatMap { accCtx.getSharedPreferences(it, android.content.Context.MODE_PRIVATE).all.values }.mapNotNull { it?.toString()?.trim()?.lowercase(Locale.US) }.firstOrNull { it in setOf("coindcx", "wazirx", "giottus", "delta", "deltandia", "binance", "bybit", "okx", "bitget", "mexc", "kucoin", "gateio", "htx", "kraken", "cryptocom", "bitfinex") }.orEmpty() }.getOrDefault("")
-            }
-            val exCheck = repoEx.ifBlank { connectedExchange }.ifBlank { activeExLower }.trim().lowercase(Locale.US)
+            val liveSelectedEx = accCtx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).getString("auto_trade_exchange", "").orEmpty()
+            val exCheck = liveSelectedEx.ifBlank { connectedExchange }.trim().lowercase(Locale.US)
             val isInrExchange = exCheck in setOf("coindcx", "wazirx", "giottus")
 
             Row(

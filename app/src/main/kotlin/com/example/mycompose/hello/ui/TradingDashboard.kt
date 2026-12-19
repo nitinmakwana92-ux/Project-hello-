@@ -287,6 +287,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     val deltaMonitorStatus by viewModel.deltaMonitorStatus.collectAsState()
     val deltaLastRefreshMs by viewModel.deltaLastRefreshMs.collectAsState()
     var deltaMonitorNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var vpsAiProfitPct by remember { mutableStateOf(0.0) }
 
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -795,8 +796,10 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                         val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                                         val a = j.optString("action", "").uppercase(java.util.Locale.US)
                                         val cf = j.optDouble("confidence", 0.0)
+                                        val fp = j.optDouble("forecast_prob", cf).coerceIn(0.0, 100.0)
                                         if (a.isNotBlank()) vpsLiveAct = a
                                         if (cf > 0.0) vpsLiveConf = cf
+                                        if (fp > 0.0) vpsAiProfitPct = fp
                                     }
                                     c.disconnect()
                                 }
@@ -922,28 +925,30 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             val exRaw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
             val ex = if (exRaw in setOf("deltaindia", "deltadia")) "delta" else exRaw
             val st = o.optString("state", "").uppercase(java.util.Locale.US)
-            ex == activeExchangeKey && st !in setOf("CANCELLED", "CANCELED", "REJECTED")
+            ex == activeExchangeKey && st in setOf("FILLED", "CLOSED", "PARTIAL")
         }
-        // All ten dashboard statistics use the same exchange-scoped VPS summary.
-        // Unrealized open-position P&L is deliberately not mixed into realized history.
-        val histBuyCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "BUY" }
-        val histSellCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "SELL" }
-        val realBuyCount = maxOf(stats.buyOrders, histBuyCount)
-        val realSellCount = maxOf(stats.sellOrders, histSellCount)
+        val realBuyCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "BUY" }
+        val realSellCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "SELL" }
         val histPnls = realExOrders.mapNotNull { o ->
             val pnl = o.optDouble("realized_pnl", o.optDouble("pnl", Double.NaN))
             if (pnl.isFinite() && pnl != 0.0) pnl else null
         }
-        val histWins = histPnls.count { it > 0.0 }
-        val histLosses = histPnls.count { it < 0.0 }
-        val realWinCount = maxOf(stats.winningTrades, histWins)
-        val realLossCount = maxOf(stats.losingTrades, histLosses)
+        val realWinCount = histPnls.count { it > 0.0 }
+        val realLossCount = histPnls.count { it < 0.0 }
         val realTotalTrades = realBuyCount + realSellCount
         val realProfitSum = maxOf(0.0, histPnls.filter { it > 0.0 }.sum())
         val realLossSum = maxOf(0.0, histPnls.filter { it < 0.0 }.sumOf { kotlin.math.abs(it) })
         val closedCnt = realWinCount + realLossCount
-        val realWinPct = if (closedCnt > 0) (realWinCount * 100.0 / closedCnt) else stats.winRate
-        val realLossPct = if (closedCnt > 0) (realLossCount * 100.0 / closedCnt) else stats.lossRate
+        val realWinPct = when {
+            closedCnt > 0 -> (realWinCount * 100.0 / closedCnt).coerceIn(0.0, 100.0)
+            (isRunning || isBearishRunning) && vpsAiProfitPct > 0.0 -> vpsAiProfitPct.coerceIn(0.0, 100.0)
+            else -> 0.0
+        }
+        val realLossPct = when {
+            closedCnt > 0 -> (realLossCount * 100.0 / closedCnt).coerceIn(0.0, 100.0)
+            (isRunning || isBearishRunning) && vpsAiProfitPct > 0.0 -> (100.0 - vpsAiProfitPct).coerceIn(0.0, 100.0)
+            else -> 0.0
+        }
         val realPf = if (realLossSum > 0.0) (realProfitSum / realLossSum) else if (realProfitSum > 0.0) realProfitSum else (stats.profitFactor).let { pf -> if (pf.isNaN() || pf.isInfinite() || pf < 0.0) 0.0 else pf }
         val realAvgProfit = if (realTotalTrades > 0) ((realProfitSum - realLossSum) / realTotalTrades.toDouble()).let { avg -> if (avg.isNaN() || avg.isInfinite()) 0.0 else avg } else 0.0
         val activeStatCur = if (activeExchangeKey in setOf("coindcx","binanceindia","wazirx","giottus","zebpay","coinswitch","bitbns","buyucoin","mudrex","unocoin")) "₹" else "$"
