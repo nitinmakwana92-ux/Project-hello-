@@ -47,18 +47,18 @@ class MultiCryptoBot(
 
                 if (data.closes.size < 50) {
                     state.lastSignal = "WAIT: need 50 candles"
-                    delay(5_000)
+                    delay(30_000)
                     continue
                 }
 
                 state.currentPrice = data.price
                 monitorAndExecute(state, data)
-                delay(5_000)
+                delay(30_000)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 println("Error for $ticker: ${e.message}")
-                delay(10_000)
+                delay(30_000)
             }
         }
     }

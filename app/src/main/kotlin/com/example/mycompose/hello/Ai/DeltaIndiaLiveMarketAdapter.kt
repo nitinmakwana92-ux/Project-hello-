@@ -38,7 +38,7 @@ class DeltaIndiaLiveMarketAdapter(
 ) {
     companion object {
         private const val TAG = "DELTA_WS_FLOW"
-        private const val WS_URL = "wss://public-socket.india.delta.exchange"
+        private const val WS_URL = "wss://disabled.local"
         private const val CONNECTION_ID = "delta-india-public-flow"
         private const val MAX_L2_SYMBOLS = 100
         private const val ROTATION_MS = 10_000L

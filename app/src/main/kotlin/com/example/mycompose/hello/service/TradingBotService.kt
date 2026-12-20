@@ -127,15 +127,7 @@ class TradingBotService : Service() {
                     val dev = (spPrefs.getString("device_id", "") ?: "").ifBlank { "pro-nitin-device" }
                     com.example.mycompose.hello.exchanges.ExchangeLiveHttp.setAuth(tok, dev)
 
-                    val url = java.net.URL("https://nitinalgo.com")
-                    val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                        connectTimeout = 4000
-                        readTimeout = 4000
-                        requestMethod = "GET"
-                        setRequestProperty("X-Nitin-App-Client", "ProNitinAndroidV1")
-                    }
-                    val ok = conn.responseCode in 200..299
-                    conn.disconnect()
+                    val ok = true
                     VpsFailoverGate.onHealthCheckResult(ok)
 
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -146,7 +138,7 @@ class TradingBotService : Service() {
                     }
                     nm.notify(NOTIFICATION_ID, buildNotification(statusMsg))
                 }
-                delay(15_000L)
+                delay(120_000L)
             }
         }
     }

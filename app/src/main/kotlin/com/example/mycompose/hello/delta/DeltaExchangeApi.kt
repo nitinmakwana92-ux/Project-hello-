@@ -446,7 +446,7 @@ class DeltaExchangeApi(
             if (state == "closed" || state == "cancelled" || state == "rejected") {
                 return@withContext last
             }
-            delay(pollMs)
+            delay(pollMs.coerceAtLeast(15_000L))
         }
 
         last.copy(

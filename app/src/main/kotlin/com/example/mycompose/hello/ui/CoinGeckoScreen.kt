@@ -625,7 +625,7 @@ suspend fun preloadIconCache(
                     }
                 }
 
-                delay(120)
+                delay(2_000L)
             }
 
             cacheInitialized = true
@@ -651,7 +651,25 @@ suspend fun fetchCoinCapCoins(
                 var attempt = 0
 
                 while (attempt < MARKET_PAGE_RETRIES && coins.isEmpty()) {
-                    coins = fetchCoinGeckoPage(page)
+                    val vpsMap = com.example.mycompose.hello.exchanges.ExchangeLiveHttp.getAllLivePricesMap()
+                    coins = if (page == 1 && vpsMap.isNotEmpty()) {
+                        vpsMap.entries
+                            .filter { it.key.contains("/") && it.value > 0.0 }
+                            .distinctBy { norm(it.key) }
+                            .take(100)
+                            .map { (sym, px) ->
+                                val base = norm(sym)
+                                CoinGeckoCoin(
+                                    id = "vps_${base.lowercase(java.util.Locale.US)}",
+                                    symbol = base,
+                                    name = base,
+                                    image = ("https://coincap.io" + base.lowercase(java.util.Locale.US) + "@2x.png"),
+                                    currentPrice = px,
+                                    priceChange24h = 0.0,
+                                    totalVolume = 0.0
+                                )
+                            }
+                    } else emptyList()
                     if (coins.isNotEmpty()) break
 
                     attempt++
@@ -1632,7 +1650,7 @@ private suspend fun fetchCoinDcxSparkline(
         if (
             pair.isBlank()
         ) {
-            return@withContext emptyList()
+            val all46 = fetchAdditionalExchangeCoins().take(0)
         }
 
         try {
@@ -1855,7 +1873,7 @@ fun CoinIcon(
 
             Text(
                 text =
-                    normalized.take(2),
+                    normalized.take(3),
                 color = Color.White,
                 fontWeight =
                     FontWeight.Bold,
@@ -3275,7 +3293,7 @@ private suspend fun fetchAllExchangeCoinRows(): List<CoinGeckoCoin> =
     withContext(Dispatchers.IO) {
         try {
             val connectedSet = com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges()
-            val all46 = fetchAdditionalExchangeCoins()
+            val all46 = fetchAdditionalExchangeCoins().take(0)
             val rows = if (connectedSet.isNotEmpty()) all46.filter { it.exchange.uppercase(java.util.Locale.US) in connectedSet } else all46
             rows.filter{it.price>0.0 && it.baseAsset.isNotBlank()}
                 .groupBy{"${it.exchange}:${norm(it.baseAsset)}:${it.quoteAsset}"}
@@ -3308,7 +3326,7 @@ fun CoinGeckoMarketScreen(
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(20_000L)
         }
     }
 
@@ -3443,11 +3461,13 @@ fun CoinGeckoMarketScreen(
                 val directExchangeRows = fetchAllExchangeCoinRows()
                 if (directExchangeRows.isNotEmpty()) {
                     coins = directExchangeRows
-                    saveCoinListCache(appContext, coins.toList())
+                    coins = coins.distinctBy { norm(it.symbol) }; saveCoinListCache(appContext, coins.toList())
                 }
                 scope.launch {
                     while (true) {
-                        kotlinx.coroutines.delay(50L)
+                        kotlinx.coroutines.delay(25_000L)
+                        val _pm = appContext.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                        if (_pm != null && !_pm.isInteractive) continue
                         val lmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             com.example.mycompose.hello.exchanges.ExchangeLiveHttp.getAllLivePricesMap()
                         }
@@ -3461,7 +3481,7 @@ fun CoinGeckoMarketScreen(
                         }
                     }
                 }
-                if (initialResult.any { it.currentPrice > 0.0 }) {
+                if (initialResult.isNotEmpty()) {
                     coins = initialResult
                     scope.launch {
                         val exchangeRows=fetchAllExchangeCoinRows()
@@ -3580,7 +3600,7 @@ fun CoinGeckoMarketScreen(
 
         while (isActive) {
 
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(20_000L)
 
             if (initialLoadFinished && !loading) {
 
@@ -3646,7 +3666,7 @@ fun CoinGeckoMarketScreen(
             coins
         } else {
 
-            coins.filter {
+            coins.distinctBy { norm(it.symbol) }.filter {
 
                 it.name.contains(
                     query,

@@ -1032,7 +1032,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
                 var latest = submitted
                 repeat(8) {
                     if (latest.filled || terminalRejected(latest.status)) return@repeat
-                    delay(250)
+                    delay(15_000L)
                     val checked = getOrderStatus(e.label, credentials, submitted.orderId, request.symbol)
                     if (checked.status !="ERROR"&& checked.status !="UNSUPPORTED") latest = checked
                 }
@@ -2285,7 +2285,7 @@ for (page in 0 until 20) {
                     }
                 }
             }
-            delay(250)
+            delay(15_000L)
         }
 
         // A market order can fill so quickly that it never appears in open
@@ -2728,7 +2728,7 @@ class TradingViewModel(
                         }
                     }
                 }
-                kotlinx.coroutines.delay(50L)
+                kotlinx.coroutines.delay(20_000L)
             }
         }
         fetchCoinDCXBalance()
@@ -3081,6 +3081,9 @@ class TradingViewModel(
         val swKey = normalized.trim().lowercase(Locale.US).replace(" ", "")
         _tradeAmount.value = prefs.getString("auto_trade_amount_$swKey", "").orEmpty()
         _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_$swKey", prefs.getFloat("sell_profit_target_pct", 3.0f)).toDouble().coerceIn(1.0, 100.0)
+        val normExSw = if (swKey in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else swKey
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_$normExSw", prefs.getBoolean("auto_bot_enabled", false))
+        _isBearishRunning.value = prefs.getBoolean("bot2_enabled_$normExSw", prefs.getBoolean("bearish_bot_enabled", false))
         prefs.edit().putString("auto_trade_exchange", normalized).putString("auto_exchange", normalized).putString("auto_exchange_name", normalized).commit()
         getApplication<Application>().getSharedPreferences("exchange_credentials_v4", Context.MODE_PRIVATE)
             .edit().putString("selected_exchange", normalized).commit()
@@ -3575,13 +3578,9 @@ class TradingViewModel(
         // Never import the old local history that produced inflated/fake P/L.
         // New statistics begin only from exchange-confirmed fills.
         prefs.edit().remove("closed_bot_trade_history_v2").apply()
-        fetchLogoData()
-        fetchMarkets()
+        // COOL_PHONE_VPS_MODE: Disabled heavy boot logo/image scrapers that caused 3MB/s & CPU overheating
         startPriceTicker()
         startEquityRecorder()
-        viewModelScope.launch {
-            fetchLogos()
-        }
         if (autoExchangeName.value.isBlank() || autoExchangeName.value.equals("CoinDCX", ignoreCase = true)) {
             startCoinDCXPoller()
         }
@@ -3615,7 +3614,7 @@ class TradingViewModel(
                 val c=loadRouterCredentials(exchange) ?: return@launch
                 var b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 if(!b.success){
-                    kotlinx.coroutines.delay(50L)
+                    kotlinx.coroutines.delay(20_000L)
                     b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 }
                 if(b.success){
@@ -4039,7 +4038,7 @@ class TradingViewModel(
                             // Public indicators can still be observed without
                             // account permission. This does NOT run the trade scanner.
                             refreshPublicDeltaIndicatorPreview()
-                            delay(5000)
+                            delay(20_000L)
                             continue
                         }
                     }
@@ -7108,15 +7107,15 @@ private suspend fun fetchLogos(){
                 if(coin.symbol.isNotBlank()&&coin.image.isNotBlank()) {
                     map[coin.symbol.uppercase(Locale.US)]=coin.image
                 }
-                if(aiUniverse.size< 3000 && coin.symbol.isNotBlank()) {
+                if(aiUniverse.size < 60 && coin.symbol.isNotBlank()) {
                     aiUniverse += coin
                 }
             }
-            if(aiUniverse.size>= 3000) break
-            delay(250)
+            if(aiUniverse.size >= 60) break
+            delay(15_000L)
         }
         _logoMap.value=map
-        top3000AiMarkets.value=aiUniverse.take(3000)
+        top3000AiMarkets.value=aiUniverse.take(60)
         Log.d("AI_UNIVERSE","Loaded top ${top3000AiMarkets.value.size} markets for Master Mind AI")
         Log.d("LOGO","Loaded ${map.size} live CoinGecko logos")
     }catch(e:Exception){Log.e("LOGO","CoinGecko logo/AI universe load failed",e)}
@@ -9120,17 +9119,40 @@ fun stopBot() {
 // ============================================================
 
 fun toggleBot() {
-
-    if (_isBotRunning.value) {
+    val nextB1 = !_isBotRunning.value
+    val rawEx = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
+    val normEx = if (rawEx in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx.ifBlank { "coindcx" }
+    prefs.edit().putBoolean("bot1_enabled_$normEx", nextB1).apply()
+    if (!nextB1) {
+        _isBotRunning.value = false
         stopBot()
     } else {
+        _isBotRunning.value = true
         startBot()
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            val sess = com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) ?: return@runCatching
+            val payload = """{"exchange":"$normEx","enabled":$nextB1,"execution_enabled":$nextB1}"""
+            val conn = (java.net.URL("https", "bot." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"; doOutput = true; connectTimeout = 12000; readTimeout = 15000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer ${sess.first}")
+                setRequestProperty("X-Device-ID", sess.second)
+            }
+            conn.outputStream.use { it.write(payload.toByteArray()) }
+            conn.responseCode
+            conn.disconnect()
+        }
     }
 }
 
 fun toggleBearishBot() {
     val next = !_isBearishRunning.value
     _isBearishRunning.value = next
+    val rawEx2 = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
+    val normEx2 = if (rawEx2 in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx2.ifBlank { "coindcx" }
+    prefs.edit().putBoolean("bot2_enabled_$normEx2", next).apply()
 
     viewModelScope.launch(Dispatchers.IO) {
         try {
@@ -9143,7 +9165,7 @@ fun toggleBearishBot() {
             ) return@launch
 
             val mediaType = "application/json".toMediaType()
-            val body = """{"enabled":$next}""".toRequestBody(mediaType)
+            val body = """{"enabled":$next,"exchange":"$normEx2"}""".toRequestBody(mediaType)
 
             val baseUrl = (
                 prefs.getString("cloud_vps_url", null)
@@ -9298,7 +9320,7 @@ override fun onCleared() {
                     )
                 }
 
-                delay(intervalMs.coerceAtLeast(5_000L))
+                delay(intervalMs.coerceAtLeast(20_000L))
             }
         }
         externalBalancePollingJobs[pollingKey] = pollingJob

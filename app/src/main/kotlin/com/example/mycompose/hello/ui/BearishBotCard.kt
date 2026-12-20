@@ -91,7 +91,7 @@ fun BearishBotCard(viewModel: TradingViewModel) {
                 }
             }
             refresh()
-            kotlinx.coroutines.delay(5000L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

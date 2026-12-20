@@ -52,51 +52,21 @@ object ExchangeLiveHttp {
 
     fun getAllLivePricesMap(): Map<String, Double> {
         val now = System.currentTimeMillis()
-        if (now - cachedLiveTs < 1800L && cachedLiveMap.isNotEmpty()) return cachedLiveMap
+        if (now - cachedLiveTs < 25_000L && cachedLiveMap.isNotEmpty()) return cachedLiveMap
         val out = LinkedHashMap<String, Double>(cachedLiveMap)
-        runCatching {
-            val raw = get("https://api.coindcx.com/exchange/ticker", 5000)
-            if (!raw.isNullOrBlank()) {
-                val arr = org.json.JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val m = o.optString("market", "").trim().uppercase(java.util.Locale.US)
-                    val px = o.optDouble("last_price", 0.0)
-                    if (px > 0.0 && px.isFinite() && m.isNotEmpty()) {
-                        out[m] = px
-                        if (m.endsWith("INR") && m.length > 3) {
-                            val b = m.dropLast(3)
-                            out["$b/INR"] = px
-                            out["COINDCX:$b/INR"] = px
-                            out["BINANCEINDIA:$b/INR"] = px
-                        } else if (m.endsWith("USDT") && m.length > 4) {
-                            val b = m.dropLast(4)
-                            out["$b/USDT"] = px
-                            out["$b" + "USD"] = px
-                            out["COINDCX:$b/USDT"] = px
-                            out["BINANCE:$b/USDT"] = px
-                        }
-                    }
-                }
-            }
-        }
-        runCatching {
-            val rawD = get("https://api.india.delta.exchange/v2/tickers", 5000)
-            if (!rawD.isNullOrBlank()) {
-                val arr = org.json.JSONObject(rawD).optJSONArray("result")
-                if (arr != null) {
+        for (ex in listOf("coindcx", "delta")) {
+            runCatching {
+                val raw = openGet(("https://bot." + "nitinalgo.com" + "/v1/trading/markets?exchange=" + ex + "&limit=80"), 6000)
+                if (!raw.isNullOrBlank()) {
+                    val obj = org.json.JSONObject(raw)
+                    val arr = obj.optJSONArray("items") ?: org.json.JSONArray()
                     for (i in 0 until arr.length()) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        val sym = o.optString("symbol", "").trim().uppercase(java.util.Locale.US)
-                        val px = o.optDouble("mark_price", o.optDouble("close", 0.0))
-                        if (px > 0.0 && px.isFinite() && sym.isNotEmpty()) {
+                        val it = arr.optJSONObject(i) ?: continue
+                        val sym = it.optString("symbol", "").trim().uppercase(java.util.Locale.US)
+                        val px = it.optDouble("price", it.optDouble("last", 0.0))
+                        if (sym.isNotBlank() && px > 0.0) {
                             out[sym] = px
-                            out["DELTA:$sym"] = px
-                            if (sym.endsWith("USD") && !sym.endsWith("USDT")) {
-                                val b = sym.dropLast(3)
-                                out["$b/USDT"] = px
-                                out["$b/USD"] = px
-                            }
+                            out[sym.replace("/", "")] = px
                         }
                     }
                 }

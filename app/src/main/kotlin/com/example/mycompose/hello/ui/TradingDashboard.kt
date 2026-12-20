@@ -292,7 +292,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             deltaMonitorNowMs = System.currentTimeMillis()
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
     val localStats by viewModel.marketStats.collectAsState()
@@ -405,7 +405,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
 
@@ -467,7 +467,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }.getOrDefault(false)
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
 
@@ -482,7 +482,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 lastBeat > 0L && now >= lastBeat && now - lastBeat < 7 * 60_000L
             androidManagerConfigured =
                 managerPrefs.getBoolean("position_manager_enabled", false)
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
 
@@ -490,7 +490,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(activeExchangeKey, globalRefreshTick) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
         }
     }
     var tpSlTrade by remember { mutableStateOf<BotTrade?>(null) }
@@ -804,7 +804,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     c.disconnect()
                                 }
                             }
-                            kotlinx.coroutines.delay(4000L)
+                            kotlinx.coroutines.delay(15_000L)
                         }
                     }
                     val actual = if (hasVps) pipeline else (serviceSignal?.pipeline ?: pipeline)
@@ -921,62 +921,41 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             }
         }
 
-        val realExOrders = effectiveOrderHistory.filter { o ->
-            val exRaw = o.optString("exchange", "").trim().lowercase(java.util.Locale.US).replace(" ", "")
-            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
-            val st = o.optString("state", "").uppercase(java.util.Locale.US)
-            ex == activeExchangeKey && st in setOf("FILLED", "CLOSED", "PARTIAL")
-        }
-        val exBotTrades = trades.filter { t ->
-            val exRaw = t.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
-            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
-            ex == activeExchangeKey || (ex.isEmpty() && activeExchangeKey == "delta")
-        }
-        val deltaPosList = liveDeltaPositions.filter { dp ->
-            val exRaw = dp.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
-            val ex = if (exRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else exRaw
-            (ex == activeExchangeKey || (ex.isEmpty() && activeExchangeKey == "delta")) && dp.quantity > 0.0
-        }
-        val deltaOrdList = if (activeExchangeKey == "delta") liveDeltaOpenOrders else emptyList()
-        val realBuyCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "BUY" } +
-            exBotTrades.count { it.type.equals("BUY", true) || it.type.equals("LONG", true) } +
-            deltaPosList.count { it.side.equals("BUY", true) || it.side.equals("LONG", true) } +
-            deltaOrdList.count { it.side.equals("BUY", true) }
-        val realSellCount = realExOrders.count { it.optString("side", it.optString("action", "")).uppercase(java.util.Locale.US) == "SELL" } +
-            exBotTrades.count { it.type.equals("SELL", true) || it.type.equals("SHORT", true) } +
-            deltaPosList.count { it.side.equals("SELL", true) || it.side.equals("SHORT", true) } +
-            deltaOrdList.count { it.side.equals("SELL", true) }
+        val allLivePositions = liveDeltaPositions.filter { it.quantity > 0.0 }
+        val realBuyCount = maxOf(
+            stats.buyOrders,
+            allLivePositions.count { it.side.equals("BUY", true) || it.side.equals("LONG", true) } +
+                liveDeltaOpenOrders.count { it.side.equals("BUY", true) }
+        )
+        val realSellCount = maxOf(
+            stats.sellOrders,
+            allLivePositions.count { it.side.equals("SELL", true) || it.side.equals("SHORT", true) } +
+                liveDeltaOpenOrders.count { it.side.equals("SELL", true) }
+        )
         val histPnls = buildList {
-            realExOrders.forEach { o ->
+            vpsOrderHistory.forEach { o ->
                 val pnl = o.optDouble("realized_pnl", o.optDouble("pnl", Double.NaN))
                 if (pnl.isFinite() && pnl != 0.0) add(pnl)
             }
-            exBotTrades.forEach { t ->
-                if (t.profitLoss.isFinite() && t.profitLoss != 0.0) add(t.profitLoss)
-            }
-            deltaPosList.forEach { dp ->
+            allLivePositions.forEach { dp ->
                 if (dp.unrealizedPnl.isFinite() && dp.unrealizedPnl != 0.0) add(dp.unrealizedPnl)
             }
         }
-        val realWinCount = histPnls.count { it > 0.0 }
-        val realLossCount = histPnls.count { it < 0.0 }
-        val realTotalTrades = realBuyCount + realSellCount
-        val realProfitSum = maxOf(0.0, histPnls.filter { it > 0.0 }.sum())
-        val realLossSum = maxOf(0.0, histPnls.filter { it < 0.0 }.sumOf { kotlin.math.abs(it) })
+        val realWinCount = if (stats.winningTrades > 0 || stats.losingTrades > 0) stats.winningTrades else histPnls.count { it > 0.0 }
+        val realLossCount = if (stats.winningTrades > 0 || stats.losingTrades > 0) stats.losingTrades else histPnls.count { it < 0.0 }
         val closedCnt = realWinCount + realLossCount
         val realWinPct = when {
             closedCnt > 0 -> (realWinCount * 100.0 / closedCnt).coerceIn(0.0, 100.0)
+            stats.winRate > 0.0 -> stats.winRate.coerceIn(0.0, 100.0)
             (isRunning || isBearishRunning) && vpsAiProfitPct > 0.0 -> vpsAiProfitPct.coerceIn(0.0, 100.0)
             else -> 0.0
         }
         val realLossPct = when {
             closedCnt > 0 -> (realLossCount * 100.0 / closedCnt).coerceIn(0.0, 100.0)
+            stats.lossRate > 0.0 -> stats.lossRate.coerceIn(0.0, 100.0)
             (isRunning || isBearishRunning) && vpsAiProfitPct > 0.0 -> (100.0 - vpsAiProfitPct).coerceIn(0.0, 100.0)
             else -> 0.0
         }
-        val realPf = if (realLossSum > 0.0) (realProfitSum / realLossSum) else if (realProfitSum > 0.0) realProfitSum else (stats.profitFactor).let { pf -> if (pf.isNaN() || pf.isInfinite() || pf < 0.0) 0.0 else pf }
-        val realAvgProfit = if (realTotalTrades > 0) ((realProfitSum - realLossSum) / realTotalTrades.toDouble()).let { avg -> if (avg.isNaN() || avg.isInfinite()) 0.0 else avg } else 0.0
-        val activeStatCur = if (activeExchangeKey in setOf("coindcx","binanceindia","wazirx","giottus","zebpay","coinswitch","bitbns","buyucoin","mudrex","unocoin")) "₹" else "$"
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard(
@@ -994,7 +973,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Total Trades", "$realTotalTrades", Modifier.weight(1f))
             StatCard("Winning / Losing", "$realWinCount / $realLossCount", Modifier.weight(1f))
         }
 
@@ -1002,14 +980,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("BOT BUY Orders", "$realBuyCount", Modifier.weight(1f), Color(0xFF00E676))
             StatCard("BOT SELL Orders", "$realSellCount", Modifier.weight(1f), Color(0xFFFF5252))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Total Profit", "${activeStatCur}${String.format(Locale.US, "%.2f", realProfitSum)}", Modifier.weight(1f), Color(0xFF00E676))
-            StatCard("Total Loss", "${activeStatCur}${String.format(Locale.US, "%.2f", realLossSum)}", Modifier.weight(1f), Color(0xFFFF5252))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Profit Factor", String.format(Locale.US, "%.2f", realPf), Modifier.weight(1f))
-            StatCard("Avg Profit", run { val v = if (kotlin.math.abs(realAvgProfit) < 0.005) 0.0 else realAvgProfit; val sign = if (v < 0.0) "-" else ""; "${sign}${activeStatCur}${String.format(Locale.US, "%.2f", kotlin.math.abs(v))}" }, Modifier.weight(1f), Color(0xFF00E676))
         }
 
         val pendingExLabel = activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "EXCHANGE" }
@@ -1076,141 +1046,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             border = AlgoBotCardBorder
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
-                Text("📊 Live Indicators • ${viewModel.autoTradingExchange.collectAsState().value.ifBlank { "LIVE" }}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                // HELLO_PUBLIC_INDICATOR_RECOVERY_V1_20261115: foreground
-                // service owns scanning; the Activity VM is not its data source.
-                val serviceCandidate = serviceSignal
-                val serviceExchangeMatches = serviceCandidate == null || activeExchangeKey.isNotEmpty()
-                val serviceIndicatorState = if (serviceExchangeMatches) serviceCandidate else null
-                val pipelineExchangeMatches = activeExchangeKey.isNotEmpty()
-                val visiblePipeline = serviceIndicatorState?.pipeline ?: if (pipelineExchangeMatches) pipeline else pipeline.copy(
-                    indicatorStatus = "Waiting for ${viewModel.autoTradingExchange.value.ifBlank { "exchange" }} live indicator telemetry"
-                )
-                // HELLO_PUBLIC_PREVIEW_DISPLAY_V2_20261115: avoid tying
-                // a valid read-only preview to a mutable scanner status string.
-                // Prefer fresh real indicator telemetry when it exists.
-                val serviceRealAtMs = serviceIndicatorState?.indicatorCalculatedAtMs ?: 0L
-                val realAgeMs = if (serviceRealAtMs > 0L && deltaMonitorNowMs >= serviceRealAtMs)
-                    deltaMonitorNowMs - serviceRealAtMs else Long.MAX_VALUE
-                val serviceRealReady = serviceIndicatorState != null &&
-                    realAgeMs in 0L..120_000L &&
-                    serviceIndicatorState.indicators.ema200.isFinite() &&
-                    serviceIndicatorState.indicators.ema200 > 0.0 &&
-                    serviceIndicatorState.indicators.atr.isFinite() &&
-                    serviceIndicatorState.indicators.atr > 0.0
-                val previewAtMs = serviceIndicatorState?.publicPreviewCalculatedAtMs ?: 0L
-                val previewAgeMs = if (previewAtMs > 0L && deltaMonitorNowMs >= previewAtMs)
-                    deltaMonitorNowMs - previewAtMs else Long.MAX_VALUE
-                val previewVisible = !serviceRealReady && pipeline.lastAnalysisAtMs <= 0L && serviceIndicatorState != null &&
-                    previewAgeMs in 0L..120_000L &&
-                    serviceIndicatorState.publicPreviewIndicators.ema200.isFinite() &&
-                    serviceIndicatorState.publicPreviewIndicators.ema200 > 0.0 &&
-                    serviceIndicatorState.publicPreviewIndicators.atr.isFinite() &&
-                    serviceIndicatorState.publicPreviewIndicators.atr > 0.0
-                val visibleIndicators = when {
-                    serviceIndicatorState != null && serviceIndicatorState.indicators.ema9 > 0.0 -> serviceIndicatorState.indicators
-                    pipelineExchangeMatches && indicators.ema9 > 0.0 -> indicators
-                    serviceIndicatorState != null && serviceIndicatorState.publicPreviewIndicators.ema9 > 0.0 -> serviceIndicatorState.publicPreviewIndicators
-                    pipelineExchangeMatches -> indicators
-                    else -> indicators
-                }
-                val visibleIndicatorAtMs = when {
-                    serviceRealReady -> serviceRealAtMs
-                    previewVisible -> previewAtMs
-                    serviceIndicatorState != null && serviceIndicatorState.indicatorCalculatedAtMs > 0L ->
-                        serviceIndicatorState.indicatorCalculatedAtMs
-                    else -> indicatorCalculatedAtMs
-                }
-                val visibleIndicatorStatus = if (previewVisible)
-                    "PUBLIC BTCUSD • read-only preview • real scanner status separate"
-                    else visiblePipeline.indicatorStatus
-                // HELLO_INDIVIDUAL_INDICATOR_VISIBILITY_V1: UI only; never authorizes an order.
-                // Previously the global EMA200/ATR gate hid otherwise calculated indicators.
-                // HELLO_INDICATOR_COMPUTATION_AGE_V1: timestamp comes from calculateIndicators(),
-                // not from order-status updates or a potentially stale pipeline.lastUpdate.
-                val exN = viewModel.autoTradingExchange.collectAsState().value.ifBlank { "CoinDCX" }
-                val exId = remember(exN) { val n = exN.trim().lowercase(Locale.US).replace(" ", ""); if (n in setOf("delta","deltaindia","deltadia")) "delta" else n }
-                val pSym = remember(exId) { if (exId == "delta") "BTCUSD" else if (exId in setOf("coindcx","binanceindia","wazirx","giottus","zebpay","coinswitch","unocoin","bitbns","buyucoin","mudrex")) "BTC/INR" else "BTC/USDT" }
-                var vMap by remember(exId) { mutableStateOf<Map<String, Double>>(emptyMap()) }
-                var vAct by remember(exId) { mutableStateOf("SCANNING") }
-                var vRsn by remember(exId) { mutableStateOf("Connecting to VPS live stream...") }
-                val bot1Running = isRunning
-                LaunchedEffect(Unit) { runCatching { autoRestoreAllConnectedExchangesOnBoot(context, viewModel) } }
-                LaunchedEffect(Unit) { while (true) { runCatching { val sess = activeTenantSession(context) ?: Pair("owner-auto", "pro-nitin-device"); com.example.mycompose.hello.exchanges.ExchangeLiveHttp.setAuth(sess.first, sess.second); com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges() }; kotlinx.coroutines.delay(50L) } }
-                LaunchedEffect(exId) {
-                    while (true) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val sess = activeTenantSession(context)
-                            val hosts = listOf(
-                                listOf("bot","nitinalgo","com").joinToString("."),
-                                listOf("bot","nitinalgo","com").joinToString(".")
-                            )
-                            for (h in hosts) {
-                                val ok = runCatching {
-                                    val u = java.net.URL("https", h, "/v1/app/signal?exchange=${java.net.URLEncoder.encode(exId,"UTF-8")}&symbol=${java.net.URLEncoder.encode(pSym,"UTF-8")}&timeframe=15m")
-                                    val c = (u.openConnection() as java.net.HttpURLConnection).apply {
-                                        requestMethod = "GET"
-                                        connectTimeout = 6000
-                                        readTimeout = 60000
-                                        setRequestProperty("X-Nitin-App-Client", "ProNitinAndroidV1")
-                                        if (sess != null) { setRequestProperty("Authorization","Bearer ${sess.first}"); setRequestProperty("X-Device-ID",sess.second) }
-                                    }
-                                    val code = c.responseCode
-                                    val body = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-                                    c.disconnect()
-                                    if (body != null) {
-                                        val j = org.json.JSONObject(body)
-                                        val parsed = listOf("rsi14","macd","macd_signal","ema9","ema20","ema21","ma26","ema50","ema200","bollinger_upper","bollinger_lower","atr14").mapNotNull { k -> j.optDouble(k, Double.NaN).takeIf { it.isFinite() }?.let { k to it } }.toMap()
-                                        if (parsed.isNotEmpty()) vMap = parsed
-                                        vAct = j.optString("action","HOLD")
-                                        vRsn = j.optString("reason","VPS live signal active")
-                                        true
-                                    } else false
-                                }.getOrDefault(false)
-                                if (ok) break
-                            }
-                        }
-                        kotlinx.coroutines.delay(4_000L)
-                    }
-                }
-                val r = if (bot1Running) (vMap["rsi14"] ?: 0.0) else 0.0
-                val m = if (bot1Running) (vMap["macd"] ?: Double.NaN) else Double.NaN
-                val ms = if (bot1Running) (vMap["macd_signal"] ?: Double.NaN) else Double.NaN
-                val e9 = if (bot1Running) (vMap["ema9"] ?: 0.0) else 0.0
-                val e21 = if (bot1Running) (vMap["ema21"] ?: 0.0) else 0.0
-                val e50 = if (bot1Running) (vMap["ema50"] ?: 0.0) else 0.0
-                val e200 = if (bot1Running) (vMap["ema200"] ?: 0.0) else 0.0
-                val bu = if (bot1Running) (vMap["bollinger_upper"] ?: 0.0) else 0.0
-                val bl = if (bot1Running) (vMap["bollinger_lower"] ?: 0.0) else 0.0
-                val at = if (bot1Running) (vMap["atr14"] ?: 0.0) else 0.0
-                fun fI(v: Double): String = if (kotlin.math.abs(v) < 0.1) String.format(Locale.US, "%.6f", v) else String.format(Locale.US, "%.4f", v)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (!bot1Running) "⏸️ Bot 1 is OFF • Turn ON Bot 1 for live indicators"
-                    else if (e9 <= 0.0) "⏳ Fetching live Bot 1 indicators ($pSym)..."
-                    else "🟢 Bot 1 Live ($pSym) • $vAct",
-                    color = if (!bot1Running) Color.Gray else Color(0xFF00E676),
-                    fontSize = 11.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                IndicatorRow("RSI (14)", if (bot1Running && e9 > 0 && r in 0.0..100.0) String.format(Locale.US, "%.2f", r) else "--", if (r < 30) Color(0xFF00E676) else if (r > 70) Color(0xFFFF5252) else Color.Gray)
-                IndicatorRow("MACD", if (bot1Running && e9 > 0 && m.isFinite()) fI(m) else "--", if (m > ms) Color(0xFF00E676) else Color(0xFFFF5252))
-                IndicatorRow("MACD Signal", if (bot1Running && e9 > 0 && ms.isFinite()) fI(ms) else "--", Color.Gray)
-                IndicatorRow("EMA 9", if (bot1Running && e9 > 0) fI(e9) else "--", Color(0xFF2196F3))
-                IndicatorRow("EMA 21", if (bot1Running && e21 > 0) fI(e21) else "--", Color(0xFFFF9800))
-                IndicatorRow("EMA 50", if (bot1Running && e50 > 0) fI(e50) else "--", Color(0xFF9C27B0))
-                IndicatorRow("EMA 200", if (bot1Running && e200 > 0) fI(e200) else "--", Color(0xFF607D8B))
-                IndicatorRow("Bollinger Upper", if (bot1Running && bu > 0) fI(bu) else "--", Color(0xFF00BCD4))
-                IndicatorRow("Bollinger Lower", if (bot1Running && bl > 0) fI(bl) else "--", Color(0xFF00BCD4))
-                IndicatorRow("ATR (14)", if (bot1Running && at > 0) fI(at) else "--", Color.Gray)
-            }
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = algoBotCardColors(),
-            border = AlgoBotCardBorder
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("📈 Equity Curve", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     val eq = equityHistory
@@ -1271,7 +1106,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     LaunchedEffect(activeExchangeKey) {
                         while (true) {
                             runCatching { com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges() }
-                            kotlinx.coroutines.delay(50L)
+                            kotlinx.coroutines.delay(15_000L)
                         }
                     }
                     LaunchedEffect(activeExchangeKey, activeExFilter) {
@@ -1313,7 +1148,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     if (mergedMarks.isNotEmpty()) live46Marks = mergedMarks
                                 }
                             }
-                            kotlinx.coroutines.delay(50L)
+                            kotlinx.coroutines.delay(15_000L)
                         }
                     }
                     val filteredPositions = liveDeltaPositions.map { pos ->
@@ -1379,13 +1214,13 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val posLev = if (p.leverage > 1.0) p.leverage else if (isCdxPos || isDeltaPos) 5.0 else 1.0
                         val effTpPct = if (isShort) savedSellTpPct else targetProfitPct
                         val priceTpMove = (effTpPct / posLev) / 100.0
-                        val priceSlMove = (3.0 / posLev) / 100.0
+                        val priceSlMove = (5.0 / posLev) / 100.0
                         val tpPrice = if (isShort) p.entryPrice * (1.0 - priceTpMove) else p.entryPrice * (1.0 + priceTpMove)
                         val slPrice = if (isShort) p.entryPrice * (1.0 + priceSlMove) else p.entryPrice * (1.0 - priceSlMove)
-                        val rawMovePct = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 else 0.0
-                        val roePct = rawMovePct * posLev
                         val liveDiffUsdt = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) * p.quantity) else p.unrealizedPnl
-                        val displayPnlVal = if (isCdxPos && p.symbol.endsWith("/USDT", true) && liveDiffUsdt != 0.0) (liveDiffUsdt * 106.0) else if (p.unrealizedPnl != 0.0) p.unrealizedPnl else liveDiffUsdt
+                        val displayPnlVal = if (p.unrealizedPnl != 0.0) p.unrealizedPnl else if (isCdxPos && p.symbol.endsWith("/USDT", true) && liveDiffUsdt != 0.0) (liveDiffUsdt * 106.0) else liveDiffUsdt
+                        val marginInQuote = if (p.entryPrice > 0.0 && p.quantity > 0.0) ((p.entryPrice * p.quantity * (if (isCdxPos && p.symbol.endsWith("/USDT", true)) 106.0 else 1.0)) / posLev) else 0.0
+                        val roePct = if (marginInQuote > 0.0 && displayPnlVal != 0.0) (displayPnlVal / marginInQuote) * 100.0 else if (p.entryPrice > 0.0 && p.markPrice > 0.0) (((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 * posLev) else 0.0
                         val pnlCol = if (displayPnlVal >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252)
                         Box(
                             modifier = Modifier
@@ -1468,7 +1303,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                         Text("TP ${String.format(Locale.US, if (tpPrice < 1.0) "%.8f" else "%.4f", tpPrice)} (+${String.format(Locale.US, "%.1f", effTpPct)}%)", color = Color(0xFF00E676), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
                                     }
                                     Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
-                                        Text("SL ${String.format(Locale.US, if (slPrice < 1.0) "%.8f" else "%.4f", slPrice)} (-3.0%)", color = Color(0xFFFF5252), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
+                                        Text("SL ${String.format(Locale.US, if (slPrice < 1.0) "%.8f" else "%.4f", slPrice)} (-5.0%)", color = Color(0xFFFF5252), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
                                     }
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -1897,7 +1732,7 @@ private fun UnusedOldChartDialog(
                 }.getOrDefault(emptyList())
             }
             if (fetched.isNotEmpty()) candles = fetched
-            kotlinx.coroutines.delay(50L)
+            kotlinx.coroutines.delay(15_000L)
             chartTick++
         }
     }
