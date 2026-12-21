@@ -9,7 +9,11 @@ object CoinDcxPrivateEngine {
     const val LABEL = "CoinDCX"
     const val LEVERAGE = 1.0
     const val CAPITAL_INR = "80"
-    const val STOP_LOSS_PCT = -5.0
+    const val TP_PCT = 3.8
+    const val STOP_LOSS_PCT = -1.0
+    const val ORDERS_PATH = "/v1/trading/orders?exchange=coindcx"
+    const val BALANCES_PATH = "/v1/trading/balances?exchange=coindcx"
+    const val POSITIONS_PATH = "/v1/trading/delta/positions?exchange=coindcx"
 
     fun snapshot(context: Context): ExchangePrivateSnapshot = PrivateExchangeStore.get(context, EXCHANGE_ID)
     fun setBot1(context: Context, enabled: Boolean) = PrivateExchangeStore.update(context, EXCHANGE_ID) { it.copy(bot1Enabled = enabled) }

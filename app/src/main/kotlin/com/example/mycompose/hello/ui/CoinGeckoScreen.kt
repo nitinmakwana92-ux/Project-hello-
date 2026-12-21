@@ -625,7 +625,7 @@ suspend fun preloadIconCache(
                     }
                 }
 
-                delay(15_000L)
+                delay(60_000L)
             }
 
             cacheInitialized = true

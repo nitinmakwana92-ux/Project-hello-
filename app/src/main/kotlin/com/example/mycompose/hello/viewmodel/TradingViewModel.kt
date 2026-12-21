@@ -9142,36 +9142,46 @@ fun stopBot() {
 
 private fun currentNormExchange(): String {
     val raw = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
-    return if (raw in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else raw.ifBlank { "coindcx" }
+    return when (raw) { "deltadia", "deltaindia", "deltaexchange", "deltaexchangeindia" -> "delta"; "binanceindia" -> "binance"; else -> raw.ifBlank { "coindcx" } }
 }
 
 private suspend fun syncSingleExchangeBot1(enabled: Boolean) {
-    runCatching {
         val normEx = currentNormExchange()
         val sess = com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) ?: return
         val payload = """{"exchange":"$normEx","enabled":$enabled,"execution_enabled":$enabled}"""
-        val conn = (java.net.URL("https", "bot." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 12000; readTimeout = 15000
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer ${sess.first}")
-            setRequestProperty("X-Device-ID", sess.second)
+        val routes = listOf(
+            Triple("https", "bot." + "nitinalgo.com", 443),
+            Triple("https", "api." + "nitinalgo.com", 443),
+            Triple("http", "152.67.9.138", 8080)
+        )
+        for (rt in routes) {
+            val ok = runCatching {
+                val conn = (java.net.URL(rt.first, rt.second, rt.third, "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true; connectTimeout = 8000; readTimeout = 10000
+                    if (rt.second == "152.67.9.138") setRequestProperty("Host", "bot." + "nitinalgo.com")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer ${sess.first}")
+                    setRequestProperty("X-Device-ID", sess.second)
+                }
+                conn.outputStream.use { it.write(payload.toByteArray()) }
+                val code = conn.responseCode
+                conn.disconnect()
+                code in 200..299
+            }.getOrDefault(false)
+            if (ok) break
         }
-        conn.outputStream.use { it.write(payload.toByteArray()) }
-        conn.responseCode
-        conn.disconnect()
     }
-}
 
 fun toggleBot() {
     val nextB1 = !_isBotRunning.value
     val rawEx = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
-    val normEx = if (rawEx in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx.ifBlank { "coindcx" }
+    val normEx = currentNormExchange()
     prefs.edit().putBoolean("bot1_enabled_$normEx", nextB1).apply()
     if (!nextB1) {
-        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
+        _isBotRunning.value = nextB1
         stopBot()
     } else {
-        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
+        _isBotRunning.value = nextB1
         startBot()
     }
     viewModelScope.launch(Dispatchers.IO) {
@@ -9193,9 +9203,9 @@ fun toggleBot() {
 
 fun toggleBearishBot() {
     val next = !_isBearishRunning.value
-    _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
+    _isBearishRunning.value = next
     val rawEx2 = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
-    val normEx2 = if (rawEx2 in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx2.ifBlank { "coindcx" }
+    val normEx2 = currentNormExchange()
     prefs.edit().putBoolean("bot2_enabled_$normEx2", next).apply()
 
     viewModelScope.launch(Dispatchers.IO) {
@@ -9218,7 +9228,7 @@ fun toggleBearishBot() {
                 ).trimEnd('/')
 
             val request = okhttp3.Request.Builder()
-                .url("$baseUrl/v1/bearish/toggle")
+                .url("http://" + "152.67.9.138" + ":8080/v1/bearish/toggle").header("Host", "bot." + "nitinalgo.com")
                 .post(body)
                 .header("Authorization", "Bearer ${session.first}")
                 .header("X-Device-ID", session.second)
@@ -9227,7 +9237,7 @@ fun toggleBearishBot() {
 
             httpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
+                    _isBearishRunning.value = next
                     prefs.edit()
                         .putBoolean("bearish_bot_enabled", next)
                         .apply()
