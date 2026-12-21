@@ -108,7 +108,7 @@ class TradingBotService : Service() {
                     }
                 )
 
-                scheduleWatchdog(applicationContext)
+                cancelWatchdog(applicationContext)
                 delay(WATCHDOG_LOOP_MS)
             }
         }
@@ -161,7 +161,7 @@ class TradingBotService : Service() {
             viewModel?.stopBotFromService()
             ensureRuntime()
             retryVpsBotOff()
-            return START_STICKY
+            return START_NOT_STICKY
         }
 
         // ONLY the user's explicit full-stop action is allowed to stop the bot.
@@ -188,11 +188,11 @@ class TradingBotService : Service() {
         // or was stale in another process.
         ensureRuntime()
         retryVpsBotOff()
-        scheduleWatchdog(applicationContext)
+        cancelWatchdog(applicationContext)
 
         // Android may recreate a killed service. On recreation, onCreate()
         // creates the service-owned ViewModel and starts the runner again.
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun retryVpsBotOff() {
@@ -213,52 +213,17 @@ class TradingBotService : Service() {
     }
 
     private fun ensureRuntime() {
-        if (viewModel == null) {
-            // Duplicate phone ViewModel disabled: VPS runs 24/7
-        }
-
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val botEnabled = prefs.getBoolean(PREF_ENABLED, false)
-        val managerEnabled = prefs.getBoolean(PREF_MANAGER_ENABLED, false)
-        val offPending = tenantBotOffPending(applicationContext)
-
-        when {
-            offPending -> {
-                // VPS OFF is not confirmed: never restart the BUY scanner.
-                // Keep existing positions under protective monitoring.
-                viewModel?.stopBotFromService()
-                viewModel?.startPositionManagerFromService()
-            }
-            botEnabled -> {
-                viewModel?.startBotFromService()
-                viewModel?.startPositionManagerFromService()
-            }
-            managerEnabled -> {
-                // Bot OFF must cancel an already-running entry scanner.
-                viewModel?.stopBotFromService()
-                viewModel?.startPositionManagerFromService()
-            }
-            else -> {
-                viewModel?.stopPositionManagerFromService()
-                stopSelf()
-            }
-        }
+        cancelWatchdog(applicationContext)
+        releaseWakeLock()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the app away from Recents is NOT an OFF command.
-        // Keep the foreground service alive and schedule recovery.
-        runCatching {
-            startForeground(
-                NOTIFICATION_ID,
-                buildNotification(
-                    "VPS Connected & Verified • Bot 1 + Bot 2 Live (24x7)"
-                )
-            )
-        }
-
-        scheduleWatchdog(applicationContext)
-
+        cancelWatchdog(applicationContext)
+        releaseWakeLock()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 
@@ -273,16 +238,7 @@ class TradingBotService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun acquireWakeLock() {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK,
-            "hello:AutoTradingBot"
-        ).apply {
-            setReferenceCounted(false)
-            acquire()
-        }
-    }
+    private fun acquireWakeLock() { releaseWakeLock() }
 
     private fun releaseWakeLock() {
         runCatching {
@@ -364,7 +320,7 @@ class TradingBotService : Service() {
                 .setAction(ACTION_START)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                appContext.startForegroundService(intent)
+                runCatching { appContext.stopService(intent) }
             } else {
                 appContext.startService(intent)
             }
@@ -381,7 +337,7 @@ class TradingBotService : Service() {
             val intent = Intent(appContext, TradingBotService::class.java)
                 .setAction(ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                appContext.startForegroundService(intent)
+                runCatching { appContext.stopService(intent) }
             } else {
                 appContext.startService(intent)
             }
@@ -395,7 +351,7 @@ class TradingBotService : Service() {
             val intent = Intent(appContext, TradingBotService::class.java)
                 .setAction(ACTION_DISABLE_NEW_ENTRIES)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                appContext.startForegroundService(intent)
+                runCatching { appContext.stopService(intent) }
             } else {
                 appContext.startService(intent)
             }
@@ -411,7 +367,7 @@ class TradingBotService : Service() {
             cancelWatchdog(appContext)
             val stopIntent = Intent(appContext, TradingBotService::class.java).setAction(ACTION_STOP)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                appContext.startForegroundService(stopIntent)
+                runCatching { appContext.stopService(stopIntent) }
             } else {
                 appContext.startService(stopIntent)
             }

@@ -92,7 +92,7 @@ fun AppPullToRefreshBox(
         if (refreshing) {
             onRefresh()
             Toast.makeText(ctx, "🔄 Refreshing entire app • Live exchange data...", Toast.LENGTH_SHORT).show()
-            kotlinx.coroutines.delay(1200L)
+            kotlinx.coroutines.delay(10_000L)
             refreshing = false
             pullPx = 0f
         }
@@ -292,7 +292,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             deltaMonitorNowMs = System.currentTimeMillis()
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
         }
     }
     val localStats by viewModel.marketStats.collectAsState()
@@ -405,7 +405,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
         }
     }
 
@@ -433,7 +433,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             serviceSignal=TradingViewModel.peekServiceSignal()
             signalClockMs=System.currentTimeMillis()
-            kotlinx.coroutines.delay(1_500L)
+            kotlinx.coroutines.delay(10_000L)
         }
     }
     val logoMap by viewModel.logoMap.collectAsState()
@@ -467,7 +467,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }.getOrDefault(false)
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
         }
     }
 
@@ -482,7 +482,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 lastBeat > 0L && now >= lastBeat && now - lastBeat < 7 * 60_000L
             androidManagerConfigured =
                 managerPrefs.getBoolean("position_manager_enabled", false)
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
         }
     }
 
@@ -490,7 +490,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(activeExchangeKey, globalRefreshTick) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
         }
     }
     var tpSlTrade by remember { mutableStateOf<BotTrade?>(null) }
@@ -804,7 +804,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     c.disconnect()
                                 }
                             }
-                            kotlinx.coroutines.delay(15_000L)
+                            kotlinx.coroutines.delay(45_000L)
                         }
                     }
                     val actual = if (hasVps) pipeline else (serviceSignal?.pipeline ?: pipeline)
@@ -1106,7 +1106,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     LaunchedEffect(activeExchangeKey) {
                         while (true) {
                             runCatching { com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges() }
-                            kotlinx.coroutines.delay(15_000L)
+                            kotlinx.coroutines.delay(45_000L)
                         }
                     }
                     LaunchedEffect(activeExchangeKey, activeExFilter) {
@@ -1148,7 +1148,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     if (mergedMarks.isNotEmpty()) live46Marks = mergedMarks
                                 }
                             }
-                            kotlinx.coroutines.delay(15_000L)
+                            kotlinx.coroutines.delay(45_000L)
                         }
                     }
                     val filteredPositions = liveDeltaPositions.map { pos ->
@@ -1159,7 +1159,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val livePx = live46Marks["$exU:$symU"]
                             ?: live46Marks["$exU:$bareU"]
                             ?: live46Marks["$exU:$altUsdt"]
-                        if (livePx != null && livePx > 0.0) pos.copy(markPrice = livePx) else pos
+                        if (!pos.exchange.equals("delta", ignoreCase = true) && livePx != null && livePx > 0.0) pos.copy(markPrice = livePx) else pos
                     }.filter { pos ->
                         val posExRaw = pos.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
                         val posEx = if (posExRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else posExRaw
@@ -1195,7 +1195,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         fontSize = 10.sp
                     )
 
-                    val rgbTransition = rememberInfiniteTransition(label = "rgbBorder")
+                    val rgbTransition = run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
                     val rgbAngle by rgbTransition.animateFloat(
                         initialValue = 0f,
                         targetValue = 360f,
@@ -1219,8 +1219,11 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val slPrice = if (isShort) p.entryPrice * (1.0 + priceSlMove) else p.entryPrice * (1.0 - priceSlMove)
                         val liveDiffUsdt = if (p.entryPrice > 0.0 && p.markPrice > 0.0) ((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) * p.quantity) else p.unrealizedPnl
                         val displayPnlVal = if (p.unrealizedPnl != 0.0) p.unrealizedPnl else if (isCdxPos && p.symbol.endsWith("/USDT", true) && liveDiffUsdt != 0.0) (liveDiffUsdt * 106.0) else liveDiffUsdt
-                        val marginInQuote = if (p.entryPrice > 0.0 && p.quantity > 0.0) ((p.entryPrice * p.quantity * (if (isCdxPos && p.symbol.endsWith("/USDT", true)) 106.0 else 1.0)) / posLev) else 0.0
-                        val roePct = if (marginInQuote > 0.0 && displayPnlVal != 0.0) (displayPnlVal / marginInQuote) * 100.0 else if (p.entryPrice > 0.0 && p.markPrice > 0.0) (((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0 * posLev) else 0.0
+                        val rawMovePctExact = if (p.entryPrice > 0.0 && p.markPrice > 0.0) (((if (isShort) p.entryPrice - p.markPrice else p.markPrice - p.entryPrice) / p.entryPrice) * 100.0) else 0.0
+                        val roePct = if (rawMovePctExact != 0.0) (rawMovePctExact * posLev) else {
+                            val marginInQuote = if (p.entryPrice > 0.0 && p.quantity > 0.0) ((p.entryPrice * p.quantity * (if (isCdxPos && p.symbol.endsWith("/USDT", true)) 106.0 else 1.0)) / posLev) else 0.0
+                            if (marginInQuote > 0.0 && displayPnlVal != 0.0) (displayPnlVal / marginInQuote) * 100.0 else 0.0
+                        }
                         val pnlCol = if (displayPnlVal >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252)
                         Box(
                             modifier = Modifier
@@ -1732,7 +1735,7 @@ private fun UnusedOldChartDialog(
                 }.getOrDefault(emptyList())
             }
             if (fetched.isNotEmpty()) candles = fetched
-            kotlinx.coroutines.delay(15_000L)
+            kotlinx.coroutines.delay(45_000L)
             chartTick++
         }
     }

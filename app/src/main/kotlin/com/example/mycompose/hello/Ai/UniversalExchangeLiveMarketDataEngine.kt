@@ -256,7 +256,7 @@ class UniversalExchangeLiveMarketDataEngine(
     ): Job {
         return scope.launch(Dispatchers.Default) {
             while (isActive) {
-                delay(decisionWindowMs.coerceAtLeast(250L))
+                delay(decisionWindowMs.coerceAtLeast(5_000L))
 
                 val now = System.currentTimeMillis()
                 val fresh = snapshots.values.filter { snapshot ->

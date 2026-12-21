@@ -42,7 +42,7 @@ object MultiExchangeFixHelper {
         val exKey = canonicalExchange(exchangeName)
         var base = rawBaseUrlOrHost.trim()
         if (base.isEmpty()) base = "https://api.nitinalgo.com"
-        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+        if (!base.startsWith("https://")) {
             base = "https://$base"
         }
 

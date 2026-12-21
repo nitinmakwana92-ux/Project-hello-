@@ -192,7 +192,7 @@ class DeltaIndiaLiveMarketAdapter(
                     .distinct()
 
                 if (symbols.isEmpty()) {
-                    delay(2_000L)
+                    delay(15_000L)
                     continue
                 }
 

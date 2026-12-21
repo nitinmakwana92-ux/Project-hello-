@@ -625,7 +625,7 @@ suspend fun preloadIconCache(
                     }
                 }
 
-                delay(2_000L)
+                delay(15_000L)
             }
 
             cacheInitialized = true
@@ -733,7 +733,7 @@ private suspend fun fetchCoinGeckoPagesParallel(
             }
 
             page = batchEnd + 1
-            if (page <= safeEnd) delay(250L)
+            if (page <= safeEnd) delay(800L)
         }
 
         result.values.toList()
@@ -2227,7 +2227,7 @@ fun QuickAction(
         )
 
         if (label == "Algo") {
-            val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "textOnlyFire")
+            val anim = run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
             val p1 by anim.animateFloat(0f, 6.283185f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(730, easing = androidx.compose.animation.core.LinearEasing)), label = "p1")
             val p2 by anim.animateFloat(0f, 6.283185f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1180, easing = androidx.compose.animation.core.LinearEasing)), label = "p2")
             val p3 by anim.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1670, easing = androidx.compose.animation.core.LinearEasing)), label = "p3")
@@ -2322,11 +2322,16 @@ fun QuickActionsRow(
             bordered = true
         )
 
+        var showWatchdogDash by remember { mutableStateOf(false) }
         QuickAction(
             "⋮",
             "More",
+            onClick = { showWatchdogDash = true },
             bordered = true
         )
+        if (showWatchdogDash) {
+            SystemHealthDashboardDialog(onDismiss = { showWatchdogDash = false })
+        }
     }
 }
 
@@ -2453,9 +2458,7 @@ fun TopBar() {
 fun RgbAiIcon() {
 
     val infinite =
-        rememberInfiniteTransition(
-            label = "rgb"
-        )
+        run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
 
     val angle by
         infinite.animateFloat(
@@ -2606,9 +2609,7 @@ fun AccountCard(
                     if (botRunning) {
                         // RGB live signature: no background/card, only animated
                         // running indicator. It is completely hidden when the bot is OFF.
-                        val botRgb = rememberInfiniteTransition(
-                            label = "autoBotRgb"
-                        )
+                        val botRgb = run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
 
                         val rgbGreen by botRgb.animateColor(
                             initialValue = Color(0xFF00FF66),
@@ -3326,7 +3327,7 @@ fun CoinGeckoMarketScreen(
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(20_000L)
+            kotlinx.coroutines.delay(60_000L)
         }
     }
 
@@ -3465,7 +3466,7 @@ fun CoinGeckoMarketScreen(
                 }
                 scope.launch {
                     while (true) {
-                        kotlinx.coroutines.delay(25_000L)
+                        kotlinx.coroutines.delay(60_000L)
                         val _pm = appContext.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
                         if (_pm != null && !_pm.isInteractive) continue
                         val lmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -3551,7 +3552,7 @@ fun CoinGeckoMarketScreen(
 
                                 // Give Compose/UI a frame between network batches.
                                 yield()
-                                delay(120L)
+                                delay(1000L)
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -3600,7 +3601,7 @@ fun CoinGeckoMarketScreen(
 
         while (isActive) {
 
-            kotlinx.coroutines.delay(20_000L)
+            kotlinx.coroutines.delay(60_000L)
 
             if (initialLoadFinished && !loading) {
 
@@ -3969,9 +3970,7 @@ fun CoinGeckoMarketScreen(
             // FULL RGB RAINBOW THUMB
             // Red -> Yellow -> Green -> Cyan -> Blue -> Magenta -> Red
             // ============================================================
-            val rgbTransition = rememberInfiniteTransition(
-                label = "RGB Thumb Animation"
-            )
+            val rgbTransition = run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
 
             val animatedThumbColor by rgbTransition.animateColor(
                 initialValue = Color.Red,
@@ -4880,9 +4879,7 @@ fun PremiumEquityCard(
 ) {
 
     val infinite =
-        rememberInfiniteTransition(
-            label = "equity"
-        )
+        run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
 
     val glow by
         infinite.animateFloat(

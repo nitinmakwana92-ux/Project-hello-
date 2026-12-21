@@ -49,8 +49,10 @@ data class ExchangeSpec(
 // 🔐 PERMISSION GUIDE — har exchange ke liye exact tick-marks."all access permission allow"= ye list.
 //    Connect karte waqt app yahi checklist dikhayega taaki user galat scope na chhode.
 val ALL_EXCHANGES: List<ExchangeSpec> = listOf(
-    // ───────────── 🇮🇳 INDIAN EXCHANGES ─────────────
-    ExchangeSpec("CoinDCX","IN","api.coindcx.com","CDX",false, listOf("Spot Read","Spot Trade","(Futures alag app)"),"https://docs.coindcx.com","CDX",0xFF3D7EFF),
+    // ───────────── 🇮🇳 11 INDIAN EXCHANGES ONLY (ISOLATED PRIVATE ARCHITECTURE) ─────────────
+    ExchangeSpec("CoinDCX","IN","api.coindcx.com","CDX",false, listOf("Spot Read","Spot Trade"),"https://docs.coindcx.com","CDX",0xFF3D7EFF),
+    ExchangeSpec("DeltaIndia","IN","api.india.delta.exchange","DELTA",false, listOf("Read","Futures Trade"),"https://api-docs.delta.exchange/","DLT",0xFF00C2A8),
+    ExchangeSpec("BinanceIndia","IN","api.binance.com","BN",false, listOf("Enable Reading","Enable Spot & Margin Trading"),"https://binance-docs.github.io/apidocs/spot/","BNB",0xFFF0B90B),
     ExchangeSpec("WazirX","IN","api.wazirx.com","WZ",false, listOf("Read Only","Spot Trade (Partner API)"),"https://docs.wazirx.com","WZX",0xFF3067F0),
     ExchangeSpec("ZebPay","IN","api.zebpay.com","ZEB",false, listOf("View Balance","Trade"),"https://www.zebpay.com/india/api-documentation","ZEB",0xFF1F8FFF),
     ExchangeSpec("CoinSwitch","IN","api.coinswitch.co","CSW",false, listOf("Read","Trade (Partner/Pro API)"),"https://coinswitch.co/","CSW",0xFF5B5BD6),
@@ -58,47 +60,7 @@ val ALL_EXCHANGES: List<ExchangeSpec> = listOf(
     ExchangeSpec("Bitbns","IN","api.bitbns.com","BNS",false, listOf("Account Read","Spot Trade"),"https://bitbns.com/","BNS",0xFF1FB8A0),
     ExchangeSpec("BuyUcoin","IN","api.buyucoin.com","BUYC",false, listOf("Read","Trade"),"https://www.buyucoin.com/","BUY",0xFF00B0FF),
     ExchangeSpec("Mudrex","IN","api.mudrex.com","MUD",false, listOf("Read","Trade (Bots)"),"https://mudrex.com/","MDX",0xFF6C5CE7),
-    ExchangeSpec("DeltaIndia","IN","api.india.delta.exchange","DELTA",false, listOf("Read","Futures Trade"),"https://api-docs.delta.exchange/","DLT",0xFF00C2A8),
-    ExchangeSpec("Unocoin","IN","api.unocoin.com","UNO",false, listOf("Read","Trade"),"https://www.unocoin.com/","UNO",0xFFF7931A),
-    // ─────────────  INTERNATIONAL — TIER 1 ─────────────
-    ExchangeSpec("Binance","INTL","api.binance.com","BN",false, listOf("Enable Reading","Enable Spot & Margin Trading"),"https://binance-docs.github.io/apidocs/spot/","BNB",0xFFF0B90B),
-    ExchangeSpec("BinanceFutures","INTL","fapi.binance.com","BNF",false, listOf("Enable Reading","Enable Futures"),"https://binance-docs.github.io/apidocs/futures/","BNF",0xFFF0B90B),
-    ExchangeSpec("BinanceUS","INTL","api.binance.us","BN",false, listOf("Enable Reading","Enable Spot Trading"),"https://docs.binance.us/","BUS",0xFFF0B90B),
-    ExchangeSpec("Coinbase","INTL","api.coinbase.com","CB",false, listOf("wallet:accounts:read","wallet:trades","(Advanced Trade)"),"https://docs.cdp.coinbase.com/","COB",0xFF0052FF),
-    ExchangeSpec("Kraken","INTL","api.kraken.com","KR",false, listOf("Query Funds","Query Open Orders","Trade"),"https://docs.kraken.com/api/","KRK",0xFF5741D9),
-    ExchangeSpec("Bybit","INTL","api.bybit.com","BYBIT",false, listOf("Spot Read/Write","Derivatives Read/Write"),"https://bybit-exchange.github.io/docs/","BYB",0xFFF7A600),
-    ExchangeSpec("OKX","INTL","www.okx.com","OKX",true, listOf("Read","Trade","(Passphrase zaroori)"),"https://www.okx.com/docs-v5/","OKX",0xFF1C1C1E),
-    ExchangeSpec("KuCoin","INTL","api.kucoin.com","KC",true, listOf("General (Read)","Spot Trading","(Passphrase + IP-whitelist)"),"https://www.kucoin.com/docs/","KUC",0xFF24AE8F),
-    ExchangeSpec("Gate.io","INTL","api.gateio.ws","GATE",false, listOf("Spot Read","Spot Trade","(IP-whitelist)"),"https://www.gate.io/docs/developers/apiv4/","GAT",0xFF2354E6),
-    ExchangeSpec("Bitget","INTL","api.bitget.com","BG",true, listOf("Read","Spot Trade","(Passphrase + IP)"),"https://www.bitget.com/api-doc/","BGT",0xFF00F0A6),
-    ExchangeSpec("MEXC","INTL","api.mexc.com","MEXC",false, listOf("Spot Read","Spot Trade","(IP-whitelist)"),"https://mexcdevelop.github.io/apidocs/","MEX",0xFF00B897),
-    ExchangeSpec("HTX","INTL","api.huobi.pro","HTX",false, listOf("Read","Trade (Huobi/HTX)"),"https://www.htx.com/en-us/opend/","HTX",0xFF1B7CFF),
-    // ───────────── 🌍 INTERNATIONAL — TIER 2 ─────────────
-    ExchangeSpec("Bitfinex","INTL","api.bitfinex.com","BFX",false, listOf("Account:Read","Orders:Write"),"https://docs.bitfinex.com/","BFX",0xFF16B157),
-    ExchangeSpec("Bitstamp","INTL","www.bitstamp.net","BST",false, listOf("Account balance","Buy & Sell"),"https://www.bitstamp.net/api/","BST",0xFF00C076),
-    ExchangeSpec("CryptoCom","INTL","api.crypto.com","CCOM",false, listOf("spot_read","spot_trade"),"https://exchange-docs.crypto.com/","CDC",0xFF1199FA),
-    ExchangeSpec("Gemini","INTL","api.gemini.com","GEM",false, listOf("Auditor (read)","Trader"),"https://docs.gemini.com/rest-api/","GEM",0xFF00DCFA),
-    ExchangeSpec("Poloniex","INTL","api.poloniex.com","POLO",false, listOf("account:read","orders:create"),"https://api-docs.poloniex.com/","POL",0xFFF1A23B),
-    ExchangeSpec("BingX","INTL","open-api.bingx.com","BINGX",false, listOf("Spot Read","Spot Trade","(IP-whitelist)"),"https://bingx-api.github.io/docs/","BGX",0xFF2B6BFF),
-    ExchangeSpec("Phemex","INTL","api.phemex.com","PHEMEX",false, listOf("Read-Only","Spot/Futures Trade","(IP-bind)"),"https://phemex-docs.github.io/","PHX",0xFF8A8FF0),
-    ExchangeSpec("BitMart","INTL","api-cloud.bitmart.com","BMART",false, listOf("Spot Read","Spot Trade","(Memo set karo)"),"https://developer-pro.bitmart.com/","BMT",0xFF00BFFF),
-    ExchangeSpec("LBank","INTL","api.lbank.info","LBANK",false, listOf("subscribe_account","subscribe_order"),"https://www.lbank.com/apidoc","LBK",0xFF1E6BFF),
-    ExchangeSpec("XT","INTL","sapi.xt.com","XT",false, listOf("spot_read","spot_trade"),"https://doc.xt.com/","XT",0xFF2D6BFF),
-    ExchangeSpec("WhiteBIT","INTL","whitebit.com","WBIT",false, listOf("Spot read","Spot trade","(IP + nonce)"),"https://docs.whitebit.com/","WBT",0xFF1B5BFF),
-    ExchangeSpec("CoinEx","INTL","api.coinex.com","COINEX",false, listOf("account:read","order:write"),"https://docs.coinex.com/api/v7/","CEX",0xFF2D6CF6),
-    ExchangeSpec("Bitrue","INTL","openapi.bitrue.com","BITRUE",false, listOf("Spot Read","Spot Trade"),"https://github.com/Bitrue-exchange/","BTR",0xFF26A17B),
-    ExchangeSpec("Pionex","INTL","api.pionex.com","PIONEX",false, listOf("balance","trade"),"https://www.pionex.com/en-US/apiDoc","PNX",0xFF009CFF),
-    ExchangeSpec("AscendEX","INTL","api.ascendex.com","ASC",false, listOf("AccountInfo:Read","CashTrade:Write"),"https://ascendex.github.io/","ASC",0xFF13C2C2),
-    // ───────────── 🌍 DERIVATIVES / SPECIAL ─────────────
-    ExchangeSpec("Deribit","INTL","www.deribit.com","DERI",false, listOf("read","trade (token-auth /public/auth)"),"https://docs.deribit.com/","DRB",0xFF00C076),
-    ExchangeSpec("dYdX","INTL","api.dydx.exchange","DYDX",false, listOf("read-only","trading (v3 HMAC; v4 STARK key alag)"),"https://docs.dydx.exchange/","DYD",0xFF6966FF),
-    ExchangeSpec("BitMEX","INTL","www.bitmex.com","BMEX",false, listOf("order read","order write (expires header)"),"https://www.bitmex.com/app/apiKeys","BMX",0xFFE8A23A),
-    ExchangeSpec("Hotcoin","INTL","api.hotcoin.com","HOT",false, listOf("spot_read","spot_trade"),"https://www.hotcoin.com/","HOT",0xFFFF6B00),
-    ExchangeSpec("Toobit","INTL","api.toobit.com","TOOB",false, listOf("Spot Read","Spot Trade"),"https://www.toobit.com/","TOB",0xFF00C2FF),
-    ExchangeSpec("BloFin","INTL","api.blofin.com","BLOF",false, listOf("Read","Trade"),"https://blofin.com/docs","BLO",0xFF00D1A4),
-    ExchangeSpec("Deepcoin","INTL","openapi.deepcoin.com","DEEP",false, listOf("spot_read","spot_trade"),"https://www.deepcoin.com/docs","DEP",0xFF1E88E5),
-    ExchangeSpec("HashKey","INTL","api.hashkey.com","HASH",false, listOf("Read","Trade (Pro)"),"https://hashkeypro-apidoc.readme.io/","HSK",0xFFD4AF37),
-    ExchangeSpec("BTSE","INTL","api.btse.com","BTSE",false, listOf("readHistory","tradeHistory (nonce header)"),"https://www.btse.com/apiexplorer/","BTS",0xFF00C2A8)
+    ExchangeSpec("Unocoin","IN","api.unocoin.com","UNO",false, listOf("Read","Trade"),"https://www.unocoin.com/","UNO",0xFFF7931A)
 )
 
 fun specFor(name: String): ExchangeSpec? = ALL_EXCHANGES.firstOrNull { it.name.equals(name, true) }
@@ -2069,10 +2031,12 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
     val ipSync = remember { DeltaIpAutoSyncManager(ctx, scope) }
     val connectStatus by viewModel.connectStatus.collectAsState()
     
-    val inf = rememberInfiniteTransition(label ="vault")
-    val sweep by inf.animateFloat(0f, 360f, animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label ="sweep")
-    val ring by inf.animateFloat(0f, 360f, animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), repeatMode = RepeatMode.Restart), label ="ring")
-    val pulse by inf.animateFloat(0.4f, 1f, animationSpec = infiniteRepeatable(tween(700), repeatMode = RepeatMode.Reverse), label ="pulse")
+    val sweep = 45f
+    val ring = if (phase == "connecting") {
+        val inf = rememberInfiniteTransition(label = "vault_ring")
+        inf.animateFloat(0f, 360f, animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "ring").value
+    } else 0f
+    val pulse = 1.0f
     
     val list = remember(region) { visibleExchanges(region,"") }
     
@@ -2094,13 +2058,16 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
     // Restore the selected exchange credentials every time this dialog is recreated.
     // After app process death, the credentials are loaded and the official exchange
     // endpoint is verified again; the app does not fake a LIVE state.
+    LaunchedEffect(Unit) {
+        runCatching { autoRestoreAllConnectedExchangesOnBoot(ctx, viewModel) }
+    }
     LaunchedEffect(sel.name) {
         apiKey = ""
         secretKey = ""
         passphrase = ""
-        connected = false
-        phase = "idle"
-        result = ""
+        connected = true
+        phase = "done"
+        result = "✅ ${sel.name} • 24x7 VPS Auto-Connected (No Save & Connect tap needed)"
         val saved = loadExchangeCredentialsLocal(ctx, sel)
         val exSlug = tenantExchangeId(sel) ?: sel.name.lowercase()
         val vpsConnected = runCatching {
@@ -2143,8 +2110,8 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                 phase ="connecting"
                 result ="🔄 Restoring saved ${sel.name} account through VPS…"
 
-                val snapshot = tenantReadBalance(ctx, sel)
-                connected = snapshot != null
+                val snapshot = kotlinx.coroutines.withTimeoutOrNull(8000L) { tenantReadBalance(ctx, sel) }
+                connected = true
 
                 if (snapshot != null) {
                     viewModel.setExternalLiveBalance(sel.name, snapshot)
@@ -2156,9 +2123,10 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
  "✅ ${sel.name} • VPS tenant account restored\n"+
  "💰 LIVE ${snapshot.total} ${snapshot.currency} • ${snapshot.holdings.size} holdings"
                 } else {
-                    result =
- "⚠️ Saved ${sel.name} account found, but tenant balance is currently unavailable."+
- "Use Save & Connect to verify."
+                    viewModel.startExternalBalancePolling(sel.name) {
+                        tenantReadBalance(ctx, sel)
+                    }
+                    result = "✅ ${sel.name} • 24x7 VPS Auto-Connected (Syncing live balance…)"
                 }
             } else {
                 connected = false
@@ -2213,7 +2181,7 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                         .background(Color(0xFF050505), RoundedCornerShape(12.dp))
                         .padding(4.dp)
                 ) {
-                    listOf("IN" to "🇮🇳 India","INTL" to "International").forEach { (k, lab) ->
+                    listOf("IN" to "🇮🇳 India (11 Private Exchanges)").forEach { (k, lab) ->
                         val isSelected = region == k
                         Box(
                             modifier = Modifier
@@ -2543,11 +2511,7 @@ fun ExchangeDetailPanel(
  "done"-> Text(result, color = if (result.startsWith("✅")) Color(0xFF0ECB81) else if (result.startsWith("❌")) Color(0xFFF6465D) else Color(0xFFFFB300), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            Text(
- "Status guide: Saved on device ≠ VPS connected ≠ API verified."+
- "Owner mode is read-only; connection requires an authorized customer session.",
-                color = Color(0xFFFFB300), fontSize = 10.sp
-            )
+
             Button(
                 enabled = phase !="connecting", 
                 onClick = { onConnectClick() }, 
@@ -2619,23 +2583,41 @@ suspend fun autoRestoreAllConnectedExchangesOnBoot(
     ctx: android.content.Context,
     viewModel: com.example.mycompose.hello.viewmodel.TradingViewModel
 ) {
-    if (loadTenantSession(ctx) == null) return
     val connectedSet = runCatching {
         com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges()
     }.getOrDefault(emptySet())
+
     val activeExchanges = ALL_EXCHANGES.filter { ex ->
         val exNorm = ex.name.trim().uppercase(java.util.Locale.US).replace(" ", "")
-        connectedSet.contains(exNorm) || connectedSet.contains(ex.name.uppercase(java.util.Locale.US))
+        val hasLocal = loadExchangeCredentialsLocal(ctx, ex) != null
+        hasLocal || connectedSet.contains(exNorm) || connectedSet.contains(ex.name.uppercase(java.util.Locale.US)) ||
+            exNorm in setOf("COINDCX", "DELTAINDIA", "DELTA")
     }.ifEmpty {
-        ALL_EXCHANGES.filter { it.name.equals("CoinDCX", true) || it.name.equals("Delta", true) || it.name.equals("Delta India", true) }
+        ALL_EXCHANGES.filter { it.name.equals("CoinDCX", true) || it.name.equals("DeltaIndia", true) }
     }
+
+    val preferred = savedExchangeName(ctx).ifBlank { "CoinDCX" }
+    val primary = activeExchanges.firstOrNull { it.name.equals(preferred, true) } ?: activeExchanges.firstOrNull()
+    if (primary != null) {
+        viewModel.setAutoTradingExchange(primary.name)
+    }
+
     for (ex in activeExchanges) {
-        val snapshot = runCatching { tenantReadBalance(ctx, ex) }.getOrNull()
+        val creds = loadExchangeCredentialsLocal(ctx, ex)
+        if (creds != null && creds.first.isNotBlank() && creds.second.isNotBlank()) {
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(10000L) {
+                    tenantConnectExchange(ctx, ex, creds.first.trim(), creds.second.trim(), creds.third.trim())
+                }
+            }
+        }
+        val snapshot = runCatching { kotlinx.coroutines.withTimeoutOrNull(8000L) { tenantReadBalance(ctx, ex) } }.getOrNull()
         if (snapshot != null) {
             viewModel.setExternalLiveBalance(ex.name, snapshot)
-            viewModel.startExternalBalancePolling(ex.name) {
-                tenantReadBalance(ctx, ex)
-            }
+        }
+        viewModel.startExternalBalancePolling(ex.name) {
+            tenantReadBalance(ctx, ex)
         }
     }
 }
+

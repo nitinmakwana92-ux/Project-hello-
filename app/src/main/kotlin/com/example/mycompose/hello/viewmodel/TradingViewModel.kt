@@ -2728,7 +2728,7 @@ class TradingViewModel(
                         }
                     }
                 }
-                kotlinx.coroutines.delay(20_000L)
+                kotlinx.coroutines.delay(60_000L)
             }
         }
         fetchCoinDCXBalance()
@@ -3082,8 +3082,8 @@ class TradingViewModel(
         _tradeAmount.value = prefs.getString("auto_trade_amount_$swKey", "").orEmpty()
         _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_$swKey", prefs.getFloat("sell_profit_target_pct", 3.0f)).toDouble().coerceIn(1.0, 100.0)
         val normExSw = if (swKey in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else swKey
-        _isBotRunning.value = prefs.getBoolean("bot1_enabled_$normExSw", prefs.getBoolean("auto_bot_enabled", false))
-        _isBearishRunning.value = prefs.getBoolean("bot2_enabled_$normExSw", prefs.getBoolean("bearish_bot_enabled", false))
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
+        _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
         prefs.edit().putString("auto_trade_exchange", normalized).putString("auto_exchange", normalized).putString("auto_exchange_name", normalized).commit()
         getApplication<Application>().getSharedPreferences("exchange_credentials_v4", Context.MODE_PRIVATE)
             .edit().putString("selected_exchange", normalized).commit()
@@ -3614,7 +3614,7 @@ class TradingViewModel(
                 val c=loadRouterCredentials(exchange) ?: return@launch
                 var b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 if(!b.success){
-                    kotlinx.coroutines.delay(20_000L)
+                    kotlinx.coroutines.delay(60_000L)
                     b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 }
                 if(b.success){
@@ -3659,6 +3659,28 @@ class TradingViewModel(
                         if (conn.responseCode in 200..299) {
                             val body = conn.inputStream.bufferedReader().use { it.readText() }
                             val obj = org.json.JSONObject(body)
+                            val b1SwObj = obj.optJSONObject("bot1_switches")
+                            val b2SwObj = obj.optJSONObject("bot2_switches")
+                            if (b1SwObj != null) {
+                                val k1 = b1SwObj.keys()
+                                val e1 = prefs.edit()
+                                while (k1.hasNext()) {
+                                    val k = k1.next()
+                                    e1.putBoolean("bot1_enabled_" + k.lowercase(Locale.US), b1SwObj.optBoolean(k, false))
+                                }
+                                e1.apply()
+                                _isBotRunning.value = b1SwObj.optBoolean(currentNormExchange(), false)
+                            }
+                            if (b2SwObj != null) {
+                                val k2 = b2SwObj.keys()
+                                val e2 = prefs.edit()
+                                while (k2.hasNext()) {
+                                    val k = k2.next()
+                                    e2.putBoolean("bot2_enabled_" + k.lowercase(Locale.US), b2SwObj.optBoolean(k, false))
+                                }
+                                e2.apply()
+                                _isBearishRunning.value = b2SwObj.optBoolean(currentNormExchange(), false)
+                            }
                             val rPnl = obj.optDouble("realized_pnl", 0.0)
                             val arr = obj.optJSONArray("recent_orders")
                             val syncedTrades = mutableListOf<BotTrade>()
@@ -3706,7 +3728,7 @@ class TradingViewModel(
     internal fun restorePersistentBotState(){
         val wasEnabled = prefs.getBoolean("auto_bot_enabled", false)
         if(wasEnabled){
-            _isBotRunning.value = true
+            _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
             TradingBotService.start(getApplication<Application>())
             TradingBotService.scheduleWatchdog(getApplication<Application>())
         }
@@ -3872,7 +3894,7 @@ class TradingViewModel(
         // run in Android's :bot process, while SharedPreferences caches are
         // process-local and can contain a stale FALSE after the Activity saved
         // TRUE. The service lifecycle itself is the ON signal.
-        _isBotRunning.value = true
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         if (prefs.getBoolean("auto_bot_enabled", false)) syncVpsBotExecution(true)
         if(botJob?.isActive == true) return
         launchBotLoop()
@@ -8965,9 +8987,9 @@ fun startBot() {
     // Persist ON BEFORE any coroutine starts. The foreground service is now
     // the lifecycle owner, so Activity/Compose destruction cannot turn it off.
     prefs.edit().putBoolean("auto_bot_enabled", true).putBoolean("vps_bot_off_pending", false).commit()
-    _isBotRunning.value = true
+    _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
     setTradeAmount(_tradeAmount.value)
-    _isBotRunning.value = true
+    _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
     setTargetProfitPct(_targetProfitPct.value)
 
     viewModelScope.launch(Dispatchers.IO) {
@@ -9104,7 +9126,7 @@ fun stopBot() {
 
     // Persist the customer-scoped OFF intent before scheduling a network attempt.
     val pendingSaved = tenantMarkBotOffPending(getApplication<Application>())
-    viewModelScope.launch(Dispatchers.IO) { com.example.mycompose.hello.ui.tenantSyncBotOff(getApplication<Application>()) }
+    viewModelScope.launch(Dispatchers.IO) { syncSingleExchangeBot1(false) }
     // The service owns the retry and keeps the protective position manager alive.
     TradingBotService.disableNewEntries(getApplication<Application>())
 
@@ -9118,16 +9140,38 @@ fun stopBot() {
 // TOGGLE BOT
 // ============================================================
 
+private fun currentNormExchange(): String {
+    val raw = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
+    return if (raw in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else raw.ifBlank { "coindcx" }
+}
+
+private suspend fun syncSingleExchangeBot1(enabled: Boolean) {
+    runCatching {
+        val normEx = currentNormExchange()
+        val sess = com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) ?: return
+        val payload = """{"exchange":"$normEx","enabled":$enabled,"execution_enabled":$enabled}"""
+        val conn = (java.net.URL("https", "bot." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 12000; readTimeout = 15000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer ${sess.first}")
+            setRequestProperty("X-Device-ID", sess.second)
+        }
+        conn.outputStream.use { it.write(payload.toByteArray()) }
+        conn.responseCode
+        conn.disconnect()
+    }
+}
+
 fun toggleBot() {
     val nextB1 = !_isBotRunning.value
     val rawEx = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
     val normEx = if (rawEx in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx.ifBlank { "coindcx" }
     prefs.edit().putBoolean("bot1_enabled_$normEx", nextB1).apply()
     if (!nextB1) {
-        _isBotRunning.value = false
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         stopBot()
     } else {
-        _isBotRunning.value = true
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         startBot()
     }
     viewModelScope.launch(Dispatchers.IO) {
@@ -9149,7 +9193,7 @@ fun toggleBot() {
 
 fun toggleBearishBot() {
     val next = !_isBearishRunning.value
-    _isBearishRunning.value = next
+    _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
     val rawEx2 = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
     val normEx2 = if (rawEx2 in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else rawEx2.ifBlank { "coindcx" }
     prefs.edit().putBoolean("bot2_enabled_$normEx2", next).apply()
@@ -9183,7 +9227,7 @@ fun toggleBearishBot() {
 
             httpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    _isBearishRunning.value = next
+                    _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
                     prefs.edit()
                         .putBoolean("bearish_bot_enabled", next)
                         .apply()
@@ -9346,7 +9390,7 @@ override fun onCleared() {
         // Bot OFF: stop new BUY scanning without stopping protective SELL monitoring.
         botJob?.cancel()
         botJob = null
-        _isBotRunning.value = false
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
     }
 
     internal fun stopBotFromService() {
@@ -9354,7 +9398,7 @@ override fun onCleared() {
             .putBoolean("auto_bot_enabled", false)
             .putBoolean("position_manager_enabled", false)
             .commit()
-        _isBotRunning.value = false
+        _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         botJob?.cancel()
         botJob = null
         stopPositionManagerFromService()
