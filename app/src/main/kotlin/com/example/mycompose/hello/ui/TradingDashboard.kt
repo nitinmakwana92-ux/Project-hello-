@@ -974,8 +974,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("Winning / Losing", "$realWinCount / $realLossCount", Modifier.weight(1f))
-            val winBotLabel = if (realBuyCount >= realSellCount) "Bot 1 (LONG)" else "Bot 2 (SHORT)"
-            StatCard("Winning Bot", winBotLabel, Modifier.weight(1f), Color(0xFF00E676))
         }
 
         Text("Live Pending BUY / SELL Orders (Bot 1 + Bot 2 + Exchange)", color = Color.Gray, fontSize = 9.sp)
