@@ -456,8 +456,8 @@ def sell_live_targets(enabled_ex, target_pct):
             except Exception:
                 pass
             logger.info("LIVE %s MONITOR [%s %s] entry=%s live=%s pnl=%+.2f%% target=%.2f%%", ("SHORT" if is_short else "LONG"), ex_name, sym, ep, cp, pnl, ex_target_pct)
-            if pnl >= ex_target_pct:
-                exit_tag = "CLOSED_TP"
+            if pnl >= ex_target_pct or pnl <= -5.0:
+                exit_tag = "CLOSED_TP" if pnl >= ex_target_pct else "CLOSED_SL"
                 oid = f"BOT2CLOSE-{CUSTOMER_ID}-{tid}-{int(time.time())}"
                 res = submit_real_order(ex_name, sym, close_action, float(amt), oid, reduce_only=True) or {}
                 oid = str((res.get("order") or res).get("exchange_order_id") or (res.get("order") or res).get("id") or oid)
@@ -623,7 +623,12 @@ def buy_live_dips(ex_name, min_drop):
                     1 if (az2["cci20"] < 0.0 and az2["williams_r"] < -50.0) else 0,
                     1 if (az2["obv_trend"] == "DOWN" or az2["cmf20"] <= 0.0 or az2["mfi14"] < 55.0) else 0,
                     1 if vol_hi else 0,
+                    1 if (az2.get("trend_dir") == "DOWNTREND") else 0,
+                    1 if (az2.get("sr_signal") in ("RESISTANCE_REJECT", "SUPPORT_BREAKDOWN")) else 0,
                 ])
+                if az2.get("trend_dir") == "UPTREND" or az2.get("sr_signal") == "SUPPORT_BOUNCE":
+                    logger.info("BOT2 TREND/SR SKIP [%s %s] trend=%s sr=%s", ex_name, sym, az2.get("trend_dir"), az2.get("sr_signal"))
+                    continue
                 if bear_votes < (4 if ex_l == 'coindcx' else 7):
                     logger.info("BOT2 PURE-STRATEGY SKIP [%s %s] votes=%d/12 RSI=%.1f ADX=%.1f", ex_name, sym, bear_votes, az2["rsi14"], az2["adx14"])
                     continue
