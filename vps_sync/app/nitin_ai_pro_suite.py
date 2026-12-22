@@ -22,7 +22,24 @@ def compute_az_indicators(closes, highs, lows, vols):
     n = len(closes)
     px = float(closes[-1]) if closes else 0.0
     if n < 26 or px <= 0:
-        return {"az_score": 0, "adx14": 20.0, "stoch_rsi": 50.0, "mfi14": 50.0, "cci20": 0.0, "williams_r": -50.0, "cmf20": 0.0, "obv_trend": "FLAT", "ichimoku": "NEUTRAL", "psar_trend": "BUY", "keltner_pos": "MID"}
+        # Trend + Support/Resistance (S/R) Engine
+    _e9, _e21, _e50 = _ema(closes[-25:], 9), _ema(closes[-45:], 21), _ema(closes[-min(n, 60):], 50)
+    _win_sr = min(n, 30)
+    support_lvl = min(lows[-_win_sr:])
+    resistance_lvl = max(highs[-_win_sr:])
+    _sr_span = max(resistance_lvl - support_lvl, px * 0.002)
+    trend_dir = "UPTREND" if (_e9 > _e21 and px >= _e50 and adx14 >= 18.0) else ("DOWNTREND" if (_e9 < _e21 and px <= _e50 and adx14 >= 18.0) else "SIDEWAYS")
+    if px <= support_lvl + (_sr_span * 0.25) and closes[-1] >= closes[-2]:
+        sr_signal = "SUPPORT_BOUNCE"
+    elif px >= resistance_lvl * 0.998 and closes[-1] > closes[-2]:
+        sr_signal = "RESISTANCE_BREAKOUT"
+    elif px >= resistance_lvl - (_sr_span * 0.25) and closes[-1] <= closes[-2]:
+        sr_signal = "RESISTANCE_REJECT"
+    elif px <= support_lvl * 1.002 and closes[-1] < closes[-2]:
+        sr_signal = "SUPPORT_BREAKDOWN"
+    else:
+        sr_signal = "MID"
+    return {"trend_dir": trend_dir, "support": round(support_lvl, 8), "resistance": round(resistance_lvl, 8), "sr_signal": sr_signal, "az_score": 0, "adx14": 20.0, "stoch_rsi": 50.0, "mfi14": 50.0, "cci20": 0.0, "williams_r": -50.0, "cmf20": 0.0, "obv_trend": "FLAT", "ichimoku": "NEUTRAL", "psar_trend": "BUY", "keltner_pos": "MID"}
     # 1. RSI 7, 14, 21
     rsi7, rsi14, rsi21 = _rsi(closes, 7), _rsi(closes, 14), _rsi(closes, 21)
     # 2. ADX(14)
