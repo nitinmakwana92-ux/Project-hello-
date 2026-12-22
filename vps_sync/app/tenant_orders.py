@@ -366,7 +366,7 @@ def _order_history_uncached(session_token, device_id, exchange_filter=""):
         bc = _safe_sq3_connect("/opt/trading-server/bearish_bot/bearish.db", timeout=30.0)
         bc.row_factory = sqlite3.Row
         _conn_set = set(connected)
-        for br in bc.execute("SELECT id, exchange, symbol, side, amount, price, quote_spent, pnl_pct, order_id, status, created_at, COALESCE(customer_id, 4) AS cid FROM trades WHERE COALESCE(order_id,'') NOT LIKE 'PAPER-%' AND COALESCE(customer_id, 4)=? ORDER BY id DESC LIMIT 5000", (int(customer_id),)):
+        for br in bc.execute("SELECT id, exchange, symbol, side, amount, price, quote_spent, pnl_pct, order_id, status, created_at, COALESCE(customer_id, 4) AS cid FROM trades WHERE COALESCE(customer_id, 4)=? ORDER BY id DESC LIMIT 5000", (int(customer_id),)):
             if str(br["exchange"] or "").strip().lower() not in _conn_set:
                 continue
             bst = str(br["status"] or "").upper()
@@ -1037,7 +1037,7 @@ def _execute_spot_for_customer(customer_id, payload, factory=None, revalidate=No
         ex = _make_exchange(exchange,creds,factory=factory)
         ex.load_markets()
         market = ex.market(symbol)
-        if market.get('spot') is False or market.get('active') is False:
+        if (market.get('spot') is False and not market.get('is_futures_inr')) or market.get('active') is False:
             raise OrderError(403,'Only enabled spot markets are supported')
         price = _number(ex.fetch_ticker(symbol).get('last'),'live price')
         quantity = _number(ex.amount_to_precision(symbol,qty),'precision quantity')
@@ -1065,6 +1065,9 @@ def _execute_spot_for_customer(customer_id, payload, factory=None, revalidate=No
                 notional if action == 'BUY' else quantity)):
             raise OrderError(403, f'Insufficient free {currency} balance ({available})')
         total_map = balances.get('total') or {}
+        if _is_cdx_b2_short:
+            currency = 'INR'
+            available = (balances.get('free') or {}).get('INR', 0.0)
         try:
             verified_total = float(total_map.get(currency))
             verified_free = float(available)

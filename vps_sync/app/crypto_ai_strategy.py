@@ -1,6 +1,6 @@
 """
 Crypto AI Strategy Analytics Engine (educational / research only)
-No exchange API, no order placement, no paper-trading execution.
+No exchange API, no order placement.
 Pure Python standard library; OHLCV candles are dictionaries or Candle objects.
 """
 from __future__ import annotations

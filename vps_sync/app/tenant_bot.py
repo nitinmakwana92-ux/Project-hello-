@@ -1482,10 +1482,11 @@ def _submit(cfg, sig, action, reason, position):
             # Leave 5% for IOC price cap and fees; never exceed trade_quote.
             qty=float(cfg["trade_quote"])/float(sig["price"])
         else:
-            if not position: return None
+            if not position or str(position.get("side") or "BUY").upper() == "SELL": return None
             qty=float(position["quantity"])
+            if qty <= 0: return None
         result=tenant_orders.execute_spot_for_customer(cid,{"exchange":exchange,"symbol":symbol,"action":action,
-                                                           "quantity":qty,"intent_id":intent})
+                                                           "quantity":qty,"reduce_only":(action=="SELL"),"intent_id":intent})
         if action=="SELL":
             with auth.db() as c:
                 r=c.execute("SELECT applied_qty,avg_price,state,exchange_order_id FROM tenant_orders WHERE customer_id=? AND intent_id=?",(cid,intent)).fetchone()
@@ -2322,7 +2323,8 @@ def run_cycle():
             if _mex == "coindcx":
                 import coindcx_native as _cn_b1
                 _cx_b1 = _cn_b1.CoinDCXSpot(tenant_orders._credentials(_mcid, "coindcx"))
-                _mk_list = [(f"{m[:-3]}/INR" if m.endswith("INR") else f"{m[:-4]}/USDT") for r in (_cx_b1._dcx_public_json("/exchange/ticker") or []) for m in [str(r.get("market") or "").upper()] if (m.endswith("INR") or m.endswith("USDT")) and float(r.get("last_price") or 0) > 0]
+                _fut_b1 = {p.split("-")[1].split("_")[0] for p in (_cx_b1._dcx_public_json("/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR") or []) if "-" in str(p)}
+                _mk_list = [f"{b}/INR" for b in sorted(_fut_b1)] if _fut_b1 else ["BTC/INR","ETH/INR","SOL/INR","XRP/INR","DOGE/INR","ADA/INR","SUI/INR","LINK/INR","AVAX/INR","TRX/INR"]
             else:
                 _ex_b1 = tenant_orders._make_exchange(_mex, tenant_orders._credentials(_mcid, _mex))
                 _mks = _ex_b1.load_markets() or {}
@@ -2336,8 +2338,8 @@ def run_cycle():
                 for _bsym in _batch50[:50]:
                     try:
                         _sd = _bot1_pure_ai_eval(market_signal.generate(_mex, _bsym, "15m", "balanced", max_spread_bps=250.0))
-                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= 62.0:
-                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "enabled": 1, "execution_enabled": 1, "trade_quote": (125.0 if _mex in ("coindcx","wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
+                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= (55.0 if _mex == "coindcx" else 62.0):
+                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (137.0 if _mex == "coindcx" else (125.0 if _mex in ("wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0)), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
                             break
                     except Exception:
                         continue

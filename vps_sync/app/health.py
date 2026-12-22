@@ -880,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
                         with auth.db() as _ac_o:
                             _conn_exs = {str(r[0]).strip().lower() for r in _ac_o.execute("SELECT exchange FROM tenant_exchange_accounts WHERE customer_id=? AND enabled=1", (_cid_o,)).fetchall() if r[0]}
                         _bc_o = sqlite3.connect("/opt/trading-server/bearish_bot/bearish.db")
-                        _q_o = "SELECT id, exchange, symbol, side, amount, price, quote_spent, order_id, status, pnl_pct, created_at FROM trades WHERE COALESCE(order_id,'') NOT LIKE 'PAPER-%' AND COALESCE(customer_id, 4)=?"
+                        _q_o = "SELECT id, exchange, symbol, side, amount, price, quote_spent, order_id, status, pnl_pct, created_at FROM trades WHERE COALESCE(customer_id, 4)=?"
                         _p_o = [_cid_o]
                         if _ex_o:
                             _q_o += " AND LOWER(exchange)=?"

@@ -21,7 +21,7 @@ def status(self):
             if _erow is not None and row is not None:
                 row = (int(_erow[0] or 0), row[1])
         open_live = conn.cursor().execute(
-            "SELECT COUNT(*) FROM trades WHERE side='BUY' AND status='OPEN' AND COALESCE(order_id,'') NOT LIKE 'PAPER-%'"
+            "SELECT COUNT(*) FROM trades WHERE side='BUY' AND status='OPEN'"
         ).fetchone()[0]
         total_live = conn.cursor().execute(
             "SELECT COUNT(*) FROM trades WHERE COALESCE(order_id,'') NOT LIKE 'PAPER-%'"

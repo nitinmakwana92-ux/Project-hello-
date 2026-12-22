@@ -58,9 +58,6 @@ def init_db():
     c = conn.cursor()
     c.execute("CREATE TABLE IF NOT EXISTS bot_config (id INTEGER PRIMARY KEY, enabled INTEGER DEFAULT 0, trade_amount REAL DEFAULT 220.0, min_drop_percent REAL DEFAULT -1.5, profit_target REAL DEFAULT 10.0, updated_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY AUTOINCREMENT, exchange TEXT DEFAULT 'coindcx', symbol TEXT, side TEXT, amount REAL, price REAL, quote_spent REAL DEFAULT 0, order_id TEXT, status TEXT, pnl_pct REAL DEFAULT 0, created_at INTEGER)")
-    c.execute("UPDATE trades SET status='CANCELLED_PAPER' WHERE order_id LIKE 'PAPER-%' AND status='OPEN'")
-    try: c.execute("UPDATE paper_positions SET status='CLOSED_PAPER' WHERE status='OPEN'")
-    except Exception: pass
     c.execute("INSERT OR IGNORE INTO bot_config (id, enabled, trade_amount, min_drop_percent, profit_target, updated_at) VALUES (1, 0, 220.0, -1.5, 10.0, ?)", (int(time.time()),))
     conn.commit(); conn.close()
 
@@ -366,7 +363,7 @@ def _reconciled_sell_pnl_pct(ex_name, sym, entry_price, opened_at=None):
 
 def sell_live_targets(enabled_ex, target_pct):
     conn = sqlite3.connect(DB_PATH)
-    rows = conn.execute("SELECT id, exchange, symbol, side, amount, price, created_at FROM trades WHERE side IN ('SELL','BUY') AND status='OPEN' AND order_id NOT LIKE 'PAPER-%'").fetchall()
+    rows = conn.execute("SELECT id, exchange, symbol, side, amount, price, created_at FROM trades WHERE side IN ('SELL','BUY') AND status='OPEN'").fetchall()
     conn.close()
     wallet_cache = {}
     if "delta" in enabled_ex:
@@ -485,9 +482,11 @@ FUTURES_SHORT_EXCHANGES = {"delta", "coindcx"}
 def buy_live_dips(ex_name, min_drop):
     ex_l = str(ex_name or "").strip().lower()
     is_futures_short = ex_l in FUTURES_SHORT_EXCHANGES
+    if not is_futures_short:
+        return
     conn = sqlite3.connect(DB_PATH)
     cfg = conn.execute("SELECT trade_amount FROM bot_config WHERE id=1").fetchone()
-    open_syms = {s for (s,) in conn.execute("SELECT symbol FROM trades WHERE exchange=? AND side IN ('SELL','BUY') AND status='OPEN' AND order_id NOT LIKE 'PAPER-%'", (ex_name,)).fetchall()}
+    open_syms = {s for (s,) in conn.execute("SELECT symbol FROM trades WHERE exchange=? AND side IN ('SELL','BUY') AND status='OPEN'", (ex_name,)).fetchall()}
     conn.close()
     if len(open_syms) >= 12: return
     amt_cfg = max(80.0, float(next(iter(cfg))) if cfg and next(iter(cfg)) is not None else 80.0)
@@ -495,15 +494,21 @@ def buy_live_dips(ex_name, min_drop):
     if ex_l == "coindcx":
         # COINDCX_SPOT_INR_BUY_ON: Trade native CoinDCX Spot INR pairs directly in Bot 2
         _conv = [{**d, "symbol": (str(d.get("symbol")).split("/")[0].upper() + "/INR"), "quote": "INR"} for d in (dips or [])]
-        if len(_conv) < 55:
-            try:
-                import coindcx_native as _cn_all
-                _cx_all = _cn_all.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
-                _all_cdx = [{"symbol": (f"{m[:-3]}/INR" if m.endswith("INR") else f"{m[:-4]}/USDT"), "quote": ("INR" if m.endswith("INR") else "USDT"), "drop": float(r.get("change_24_hour") or 0.0), "price": float(r.get("last_price") or 0.0)} for r in (_cx_all._dcx_public_json("/exchange/ticker") or []) for m in [str(r.get("market") or "").upper()] if (m.endswith("INR") or m.endswith("USDT")) and float(r.get("last_price") or 0.0) > 0]
-                _seen_s = {x["symbol"] for x in _conv}
-                _conv.extend([x for x in _all_cdx if x["symbol"] not in _seen_s])
-            except Exception:
-                pass
+        try:
+            import coindcx_native as _cn_all
+            _cx_all = _cn_all.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
+            _fut_bases = {str(p).split("-")[1].split("_")[0].upper() for p in (_cx_all._dcx_public_json("/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR") or []) if "-" in str(p)}
+            _tmap = {str(r.get("market") or "").upper(): r for r in (_cx_all._dcx_public_json("/exchange/ticker") or [])}
+            _all_cdx = []
+            for _fb in sorted(_fut_bases):
+                _tr = _tmap.get(f"{_fb}INR") or _tmap.get(f"{_fb}USDT") or {}
+                _px = float(_tr.get("last_price") or 0.0)
+                if _px > 0:
+                    _all_cdx.append({"symbol": f"{_fb}/INR", "quote": "INR", "drop": float(_tr.get("change_24_hour") or 0.0), "price": _px})
+            if _all_cdx:
+                _conv = _all_cdx
+        except Exception:
+            pass
         dips = _conv
     if not dips: return
     try:
@@ -636,6 +641,8 @@ def buy_live_dips(ex_name, min_drop):
                 pass
             if ex_name == "delta":
                 alloc = 4.25  # Strict Rs 80 margin x 5x leverage = Rs 400 (~4.25 USD) notional cap
+            elif ex_name == "coindcx":
+                alloc = min(137.0, round(avail_bal * 0.45, 2))
             elif q == "INR":
                 alloc = max(105.0, min(float(amt_cfg or 125.0), round(avail_bal * 0.90, 2)))
             else:
@@ -668,6 +675,8 @@ def buy_live_dips(ex_name, min_drop):
             oid = f"{tag}-{CUSTOMER_ID}-{int(time.time())}-{abs(hash(sym))%10000}"
             try:
                 res = submit_real_order(ex_name, sym, entry_side, qty, oid, reduce_only=False) or {}
+                if str(res.get("status") or "").lower() in ("skipped", "error"):
+                    continue
             except Exception as _sub_e:
                 logger.info("BOT2 SKIP SYMBOL [%s %s]: %s", ex_name, sym, _sub_e)
                 continue
@@ -693,7 +702,7 @@ def buy_live_dips(ex_name, min_drop):
 
 def run_bearish_bot():
     init_db()
-    logger.info("Bot 2 REAL LIVE multi-exchange engine started (ALL PAPER TRADING REMOVED)")
+    logger.info("Bot 2 REAL LIVE multi-exchange engine started")
     while True:
         try:
             global CUSTOMER_ID

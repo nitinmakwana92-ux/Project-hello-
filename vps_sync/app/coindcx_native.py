@@ -625,7 +625,7 @@ class CoinDCXSpot:
                 out = subprocess.check_output(["curl", "-sS", "--http1.1", "--connect-timeout", "10", "--max-time", "25", "-H", "Accept: application/json", "-H", "User-Agent: Mozilla/5.0", u], timeout=25).decode("utf-8", "replace")
                 inst = (json.loads(out) or {}).get("instrument") or {}
                 mlev = int(float(inst.get("max_leverage_long") or inst.get("max_leverage") or 15))
-                lev = min(mlev, 10)
+                lev = min(mlev, 5)
             except Exception:
                 lev = 15
             cache[pair] = lev
@@ -647,8 +647,8 @@ class CoinDCXSpot:
         if not is_reduce and m.get("is_futures_inr"):
             try:
                 _px_inr = float((self.fetch_ticker(symbol) or {}).get("last") or 0.0)
-                if _px_inr > 0 and (raw_q * _px_inr) < 665.0:
-                    raw_q = 665.0 / _px_inr
+                if _px_inr > 0:
+                    raw_q = 685.0 / _px_inr  # Exact ~Rs 137 margin at 5x leverage (fits both Bot 1 & Bot 2 inside Rs 305)
             except Exception:
                 pass
         qty = self._quantize_futures_qty(m["pair"], raw_q)
