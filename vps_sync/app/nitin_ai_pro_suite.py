@@ -118,7 +118,25 @@ def compute_az_indicators(closes, highs, lows, vols):
             score += 1  # Safe non-blocking confidence boost only
     except Exception:
         pass
+    # Trend + Support/Resistance (S/R) Engine
+    _e9, _e21, _e50 = _ema(closes[-25:], 9), _ema(closes[-45:], 21), _ema(closes[-min(n, 60):], 50)
+    _win_sr = min(n, 30)
+    support_lvl = min(lows[-_win_sr:])
+    resistance_lvl = max(highs[-_win_sr:])
+    _sr_span = max(resistance_lvl - support_lvl, px * 0.002)
+    trend_dir = "UPTREND" if (_e9 > _e21 and px >= _e50 and adx14 >= 18.0) else ("DOWNTREND" if (_e9 < _e21 and px <= _e50 and adx14 >= 18.0) else "SIDEWAYS")
+    if px <= support_lvl + (_sr_span * 0.25) and closes[-1] >= closes[-2]:
+        sr_signal = "SUPPORT_BOUNCE"
+    elif px >= resistance_lvl * 0.998 and closes[-1] > closes[-2]:
+        sr_signal = "RESISTANCE_BREAKOUT"
+    elif px >= resistance_lvl - (_sr_span * 0.25) and closes[-1] <= closes[-2]:
+        sr_signal = "RESISTANCE_REJECT"
+    elif px <= support_lvl * 1.002 and closes[-1] < closes[-2]:
+        sr_signal = "SUPPORT_BREAKDOWN"
+    else:
+        sr_signal = "MID"
     return {
+        "trend_dir": trend_dir, "support": round(support_lvl, 8), "resistance": round(resistance_lvl, 8), "sr_signal": sr_signal,
         "az_score": score, "rsi7": rsi7, "rsi14": rsi14, "rsi21": rsi21,
         "adx14": adx14, "stoch_rsi": stoch_rsi, "psar_trend": psar_trend,
         "keltner_pos": keltner_pos, "ichimoku": ichimoku, "cci20": cci20,
