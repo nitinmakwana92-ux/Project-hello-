@@ -880,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
                         with auth.db() as _ac_o:
                             _conn_exs = {str(r[0]).strip().lower() for r in _ac_o.execute("SELECT exchange FROM tenant_exchange_accounts WHERE customer_id=? AND enabled=1", (_cid_o,)).fetchall() if r[0]}
                         _bc_o = sqlite3.connect("/opt/trading-server/bearish_bot/bearish.db")
-                        _q_o = "SELECT id, exchange, symbol, side, amount, price, quote_spent, order_id, status, pnl_pct, created_at FROM trades WHERE COALESCE(order_id,'') NOT LIKE 'PAPER-%' AND COALESCE(customer_id, 4)=?"
+                        _q_o = "SELECT id, exchange, symbol, side, amount, price, quote_spent, order_id, status, pnl_pct, created_at FROM trades WHERE COALESCE(customer_id, 4)=?"
                         _p_o = [_cid_o]
                         if _ex_o:
                             _q_o += " AND LOWER(exchange)=?"
@@ -938,12 +938,20 @@ class Handler(BaseHTTPRequestHandler):
                             ep = float(cp.get("entry_price") or 0.0)
                             sym = str(cp.get("symbol") or "PORTAL/INR")
                             mp = float(cp.get("mark_price") or 0.0)
+                            if True:
+                                try:
+                                    _rt_p = coindcx_native._dcx_http_get_json(('https://public.coindcx.com/market_data/v3/current_prices/futures/rt'), timeout=5) or {}
+                                    _pi = ((_rt_p.get("prices") or _rt_p).get(str(cp.get("pair") or "")) or {})
+                                    mp = float(_pi.get("mp") or _pi.get("ls") or 0.0)
+                                except Exception:
+                                    pass
                             if mp <= 0:
-                                _tk = _cdx.fetch_ticker(sym) or {}
-                                _inf = _tk.get("info") or {}
-                                mp = float(_inf.get("ls") or _inf.get("mp") or (float(_tk.get("last") or 0.0) / 106.0) or ep)
+                                mp = ep
+                            mp = float(cp.get("mark_price") or mp or ep)
                             side_m = 1.0 if str(cp.get("side") or "BUY").upper() == "BUY" else -1.0
-                            upnl = round((mp - ep) * q * side_m * 106.0, 4) if (ep > 0 and mp > 0) else 0.0
+                            _mc = str(cp.get("margin_currency_short_name") or "INR").upper()
+                            _mult = 92.5 if _mc == "USDT" else 1.0
+                            upnl = round((mp - ep) * q * side_m * _mult, 4) if (ep > 0 and mp > 0) else 0.0
                             pos_out.append({
                                 "exchange": "coindcx",
                                 "product_id": 0,
@@ -1184,6 +1192,15 @@ class Handler(BaseHTTPRequestHandler):
                 result = tenant_gpt.analyze(token,device,self.read_json_body())
             elif self.path == "/v1/bot/config":
                 body = self.read_json_body()
+                if body.get("enabled") is False or body.get("execution_enabled") is False:
+                    _cid_off = tenant_orders._current_customer(token, device)
+                    _ex_off = str(body.get("exchange") or "").strip().lower()
+                    _c_off = sqlite3.connect("/opt/trading-server/app/auth.db")
+                    if _ex_off:
+                        _c_off.execute("UPDATE tenant_bot_configs SET enabled=0, execution_enabled=0 WHERE customer_id=? AND LOWER(exchange)=?", (_cid_off, _ex_off))
+                    else:
+                        _c_off.execute("UPDATE tenant_bot_configs SET enabled=0, execution_enabled=0 WHERE customer_id=?", (_cid_off,))
+                    _c_off.commit(); _c_off.close()
                 result = tenant_bot.upsert_config(token,device,body)
                 try:
                     cid = tenant_orders._current_customer(token,device)
@@ -1195,7 +1212,9 @@ class Handler(BaseHTTPRequestHandler):
                     # MULTI_EXCHANGE_15_PAIR_SEED_V1
                     _inr_exs = {"coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin"}
                     _seed_bases = ["BTC","ETH","SOL","XRP","DOGE","ADA","AVAX","LINK","DOT","TRX","LTC","BNB","SUI","NEAR","APT"]
-                    for (ex,) in conn.execute("SELECT DISTINCT LOWER(exchange) FROM tenant_exchange_accounts WHERE customer_id=? AND enabled=1",(cid,)).fetchall():
+                    _req_ex = str(body.get("exchange") or "").strip().lower()
+                    _ex_rows = [(_req_ex,)] if _req_ex else conn.execute("SELECT DISTINCT LOWER(exchange) FROM tenant_exchange_accounts WHERE customer_id=? AND enabled=1",(cid,)).fetchall()
+                    for (ex,) in _ex_rows:
                         tsym = (base+"USD") if ex=="delta" else ((base+"/INR") if ex in _inr_exs else (base+"/USDT"))
                         _q_ex = 125.0 if ex in _inr_exs else (0.6 if ex=="delta" else 10.0)
                         conn.execute("UPDATE tenant_bot_configs SET enabled=?, execution_enabled=? WHERE customer_id=? AND LOWER(exchange)=?",(en,en,cid,ex))
@@ -1675,7 +1694,7 @@ class Handler(BaseHTTPRequestHandler):
                           "/v1/trading/delta/order", "/v1/trading/delta/reconcile",
                           "/v1/trading/delta/close", "/v1/trading/delta/cancel",
                           "/v1/trading/delta/cancel-bot-orders",
-                          "/v1/ai/analyze", "/v1/bot/config", "/v1/bot/disable", "/v1/bot/disable-all", "/v1/bot/emergency-stop",
+                          "/v1/ai/analyze", "/v1/bot/profit-target", "/v1/bot/config", "/v1/bot/disable", "/v1/bot/disable-all", "/v1/bot/emergency-stop",
                            "/v1/bearish/toggle"):
             return self.do_tenant_post()
         if self.path in (

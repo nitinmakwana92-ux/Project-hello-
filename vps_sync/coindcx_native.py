@@ -1,3 +1,34 @@
+import subprocess as _dcx_sp, urllib.request as _dcx_ur, json as _dcx_js
+
+_DCX_HTTP_CACHE = {}
+
+def _dcx_http_get_json(url, timeout=25):
+    import time as _t_c
+    _now = _t_c.time()
+    _ttl = 45.0 if "candles" in url else (20.0 if "ticker" in url else 8.0)
+    _hit = _DCX_HTTP_CACHE.get(url)
+    if _hit and (_now - _hit[0]) < _ttl:
+        return _hit[1]
+    try:
+        out = _dcx_sp.check_output([
+            "curl", "-s", "--fail", "--http1.1", "--connect-timeout", "10", "--max-time", str(timeout),
+            "-H", "Accept: application/json",
+            "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+            url
+        ], stderr=_dcx_sp.DEVNULL, timeout=timeout + 3).decode("utf-8", "replace")
+        if out.strip():
+            _val = _dcx_js.loads(out)
+            _DCX_HTTP_CACHE[url] = (_now, _val)
+            return _val
+    except Exception:
+        if _hit:
+            return _hit[1]
+    req = _dcx_ur.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/json"
+    })
+    return _dcx_js.loads(_dcx_ur.urlopen(req, timeout=timeout).read().decode("utf-8"))
+
 from decimal import Decimal, ROUND_DOWN, ROUND_UP
 
 from decimal import Decimal, ROUND_DOWN
@@ -10,9 +41,8 @@ def _get_dcx_market_spec(spot_obj, market_code):
     if now - _DCX_MKT_SPECS["ts"] > 1800 or not _DCX_MKT_SPECS["map"]:
         try:
             import urllib.request as _ur, json as _js
-            _req = _ur.Request(("https://api." + "coindcx.com" + "/exchange/v1/markets_details"), headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-            with _ur.urlopen(_req, timeout=25) as _resp:
-                rows = _js.loads(_resp.read().decode("utf-8")) or []
+            _req = _ur.Request(('https://api.coindcx.com/exchange/v1/markets_details' + "/exchange/v1/markets_details"), headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+            rows = _dcx_http_get_json(('https://api.coindcx.com/exchange/v1/markets_details'), timeout=25) or []
             mp = {}
             for r in rows:
                 mc = str(r.get("coindcx_name") or r.get("symbol") or "").upper()
@@ -270,7 +300,7 @@ class CoinDCXSpot:
         position_mkts = {}
         for quote in ("INR", "USDT"):
             u = "https://api.coindcx.com/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name%5B%5D=" + quote
-            headers = {"Accept": "application/json", "User-Agent": "NITIN-ALGO/1.0"}
+            headers = {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"}
             if self.transport is not None:
                 status, response = self.transport("GET", u, headers, "")
                 if int(status) < 200 or int(status) >= 300:
@@ -281,7 +311,7 @@ class CoinDCXSpot:
                     insts = json.loads(response) if response else []
             else:
                 req = urllib.request.Request(u, headers=headers)
-                insts = json.loads(urllib.request.urlopen(req, timeout=25).read().decode("utf-8"))
+                insts = _dcx_http_get_json(u, timeout=25)
             if not isinstance(insts, list):
                 raise ValueError("Invalid CoinDCX active instruments response: " + quote)
             for it in insts:
@@ -401,7 +431,7 @@ class CoinDCXSpot:
                 obj = json.loads(response) if response else {}
         else:
             req = urllib.request.Request(url, headers=headers)
-            obj = json.loads(urllib.request.urlopen(req, timeout=25).read().decode("utf-8"))
+            obj = _dcx_http_get_json(url, timeout=25)
         if not isinstance(obj, dict):
             raise ValueError("Invalid CoinDCX ticker response")
         p_row = ((obj.get("prices") or {}).get(m["pair"]) or {})
@@ -462,9 +492,21 @@ class CoinDCXSpot:
         return str(int(round(val))) if bp_i == 0 else f"{val:.{bp_i}f}"
 
     def _dcx_public_json(self, path):
-        import urllib.request, json
-        req = urllib.request.Request("https://api.coindcx.com" + path, headers={
-            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        import subprocess, urllib.request, json
+        u = "https://api.coindcx.com" + path
+        try:
+            out = subprocess.check_output([
+                "curl", "-sS", "--fail", "--http1.1", "--connect-timeout", "10", "--max-time", "25",
+                "-H", "Accept: application/json",
+                "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+                u
+            ], timeout=28).decode("utf-8", "replace")
+            if out.strip():
+                return json.loads(out)
+        except Exception:
+            pass
+        req = urllib.request.Request(u, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
             "Accept": "application/json"})
         return json.loads(urllib.request.urlopen(req, timeout=25).read().decode("utf-8"))
 
@@ -625,7 +667,7 @@ class CoinDCXSpot:
                 out = subprocess.check_output(["curl", "-sS", "--http1.1", "--connect-timeout", "10", "--max-time", "25", "-H", "Accept: application/json", "-H", "User-Agent: Mozilla/5.0", u], timeout=25).decode("utf-8", "replace")
                 inst = (json.loads(out) or {}).get("instrument") or {}
                 mlev = int(float(inst.get("max_leverage_long") or inst.get("max_leverage") or 15))
-                lev = min(mlev, 10)
+                lev = min(mlev, 5)
             except Exception:
                 lev = 15
             cache[pair] = lev
@@ -644,14 +686,24 @@ class CoinDCXSpot:
         is_reduce = bool((params or {}).get("reduce_only"))
         lev = self._pair_leverage(m["pair"])
         raw_q = float(amount) if is_reduce else (float(amount) * float(lev))
+        _px_inr = 0.0
         if not is_reduce and m.get("is_futures_inr"):
             try:
-                _px_inr = float((self.fetch_ticker(symbol) or {}).get("last") or 0.0)
-                if _px_inr > 0 and (raw_q * _px_inr) < 665.0:
-                    raw_q = 665.0 / _px_inr
+                _rt = _dcx_http_get_json(('https://public.coindcx.com/market_data/v3/current_prices/futures/rt'), timeout=10) or {}
+                _pinfo = ((_rt.get("prices") or _rt).get(m["pair"]) or {})
+                _px_inr = float(_pinfo.get("mp") or _pinfo.get("ls") or 0.0)
             except Exception:
                 pass
+            if _px_inr <= 0:
+                try:
+                    _px_inr = float((self.fetch_ticker(symbol) or {}).get("last") or 0.0)
+                except Exception:
+                    pass
+            if _px_inr > 0:
+                raw_q = 7.45 / _px_inr
         qty = self._quantize_futures_qty(m["pair"], raw_q)
+        if not is_reduce and m.get("is_futures_inr") and _px_inr > 0 and (float(qty) * _px_inr * 106.0) < 660.0:
+            qty = self._quantize_futures_qty(m["pair"], (7.20 / _px_inr) * 1.10)
         pl = {
             "side": str(side).lower(),
             "pair": m["pair"],
@@ -765,7 +817,7 @@ class CoinDCXSpot:
             mark = float(r.get("mark_price") or entry)
             try:
                 import subprocess as _sp_rt, json as _js_rt
-                _rt_url = "https://public." + "coindcx.com" + "/market_data/v3/current_prices/futures/rt"
+                _rt_url = 'https://public.coindcx.com/market_data/v3/current_prices/futures/rt' + "/market_data/v3/current_prices/futures/rt"
                 _rt_out = _sp_rt.check_output(["curl", "-sS", "--http1.1", "--connect-timeout", "4", "--max-time", "6", "-H", "User-Agent: Mozilla/5.0", _rt_url], timeout=8).decode("utf-8", "replace")
                 _rt_data = _js_rt.loads(_rt_out) or {}
                 _p_obj = (_rt_data.get("prices") or {}).get(pair) or {}
@@ -778,8 +830,9 @@ class CoinDCXSpot:
             raw_upnl = float(r.get("unrealized_pnl") or r.get("active_pnl") or 0.0)
             usdt_inr_rate = float(r.get("conversion_rate") or 106.0)
             if usdt_inr_rate <= 1.0: usdt_inr_rate = 106.0
-            calc_inr_pnl = ((mark - entry) * qty * usdt_inr_rate) if quote == "USDT" else ((mark - entry) * qty)
-            pnl = round(calc_inr_pnl, 2) if calc_inr_pnl != 0.0 else round(raw_upnl, 2)
+            _s_dir = 1.0 if str(r.get("side") or "BUY").upper() in ("BUY", "LONG") else -1.0
+            calc_inr_pnl = ((mark - entry) * qty * _s_dir * usdt_inr_rate) if quote == "USDT" else ((mark - entry) * qty * _s_dir)
+            pnl = round(raw_upnl, 2) if raw_upnl != 0.0 else round(calc_inr_pnl, 2)
             if not all(math.isfinite(v) for v in (entry, mark, leverage, pnl)): raise ValueError("Invalid CoinDCX position numeric value")
             if entry <= 0 or mark <= 0 or leverage < 1 or not leverage.is_integer(): raise ValueError("Invalid CoinDCX position price or leverage")
             out.append({
@@ -836,4 +889,41 @@ def device_balance(customer_id):
         u = float(used.get(asset) or 0.0)
         if f > 0 or t > 0 or u > 0:
             holdings.append({"asset": str(asset).upper(), "free": f, "total": t, "used": u})
-    return {"status": "ok", "exchange": "coindcx", "holdings": holdings}
+    upnl_inr = 0.0
+    pos_cnt = 0
+    try:
+        _rt_live = _dcx_http_get_json(('https://public.coindcx.com/market_data/v3/current_prices/futures/rt'), timeout=5) or {}
+        _rt_prices = _rt_live.get("prices") or _rt_live
+        for cp in (ex.fetch_positions() or []):
+            q = float(cp.get("quantity") or 0.0)
+            ep = float(cp.get("entry_price") or 0.0)
+            mp = float(cp.get("mark_price") or 0.0)
+            if q > 0 and ep > 0:
+                pos_cnt += 1
+                if cp.get("unrealized_pnl") is not None:
+                    upnl_inr += float(cp.get("unrealized_pnl") or 0.0)
+                else:
+                    if mp <= 0: mp = ep
+                    side_m = 1.0 if str(cp.get("side") or "BUY").upper() == "BUY" else -1.0
+                    upnl_inr += (mp - ep) * q * side_m * 106.0
+    except Exception:
+        pass
+    inr_free = float(free.get("INR") or 0.0)
+    inr_used = float(used.get("INR") or 0.0)
+    inr_tot = float(total.get("INR") or (inr_free + inr_used))
+    eq_inr = round(inr_tot + upnl_inr, 4)
+    for _h in holdings:
+        if _h.get("asset") == "INR":
+            _h["total"] = eq_inr
+    return {
+        "status": "ok",
+        "exchange": "coindcx",
+        "holdings": holdings,
+        "free_inr": round(inr_free, 4),
+        "locked_inr": round(inr_used, 4),
+        "total_inr": round(inr_tot, 4),
+        "unrealized_pnl": round(upnl_inr, 4),
+        "equity": eq_inr,
+        "account_value": eq_inr,
+        "open_positions_count": pos_cnt,
+    }

@@ -263,6 +263,15 @@ def _analyze_buyer_seller_psychology(sig):
     lo = float(sig.get("low") or min(px, op))
     chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
     rsi = float(sig.get("rsi") or sig.get("rsi14") or 52.0)
+    # Trend + Support/Resistance LONG Guard (All Exchanges)
+    raw_act = str(sig.get("action") or "BUY").upper()
+    conf = float(sig.get("confidence") or 60.0)
+    _b1_sr = str(sig.get("sr_signal") or "").upper()
+    _b1_td = str(sig.get("trend_dir") or sig.get("trend_1h") or sig.get("higher_tf_trend") or "BULLISH").upper()
+    if raw_act == "BUY" and (_b1_td in ("DOWNTREND", "BEARISH") or _b1_sr == "RESISTANCE_REJECT"):
+        return {"action": "HOLD", "confidence": 0.0, "price": px, "symbol": sig.get("symbol"), "reason": f"Bot1 LONG blocked by Trend/SR ({_b1_td}/{_b1_sr})"}
+    if raw_act == "BUY" and (_b1_td in ("UPTREND", "BULLISH") or _b1_sr in ("SUPPORT_BOUNCE", "RESISTANCE_BREAKOUT")):
+        conf = min(99.0, conf + 5.0)
     vol = float(sig.get("volume_ratio") or sig.get("vol_ratio") or 1.0)
     imb = float(sig.get("book_imbalance_pct") or 0.0)
     sup = float(sig.get("support") or (px * 0.975))
@@ -858,8 +867,8 @@ def upsert_config(token, device, payload):
                 _c15.execute(
                     "INSERT INTO tenant_bot_configs (customer_id,exchange,symbol,enabled,execution_enabled,trade_quote,strategy,timeframe,updated_at,min_confidence,max_spread_bps,stop_loss_pct,take_profit_pct,trailing_stop_pct,cooldown_seconds,max_open_positions,max_daily_loss_quote,max_exposure_quote,balance_reserve_pct,allow_short,max_leverage,min_liquidation_distance_pct,max_orders_per_hour) "
                     "VALUES(?,?,?,?,?,?,'balanced','1m',?,65.0,80.0,3.0,?,0.0,60,10,5000.0,50000.0,10.0,0,5.0,10.0,30) "
-                    "ON CONFLICT(customer_id,exchange,symbol) DO UPDATE SET enabled=1, execution_enabled=1, trade_quote=excluded.trade_quote, min_confidence=65.0, take_profit_pct=excluded.take_profit_pct, updated_at=excluded.updated_at",
-                    (customer_id, "coindcx", _sym15, 1, 1, float(trade_quote), _ts(), float(take_profit)),
+                    "ON CONFLICT(customer_id,exchange,symbol) DO UPDATE SET enabled=excluded.enabled, execution_enabled=excluded.execution_enabled, trade_quote=excluded.trade_quote, min_confidence=65.0, take_profit_pct=excluded.take_profit_pct, updated_at=excluded.updated_at",
+                    (customer_id, "coindcx", _sym15, (1 if enabled else 0), (1 if execution_enabled else 0), float(trade_quote), _ts(), float(take_profit)),
                 )
     _audit(customer_id, exchange, symbol, "CONFIG_UPDATED", {"enabled": enabled, "execution_enabled": execution_enabled,
            "trade_quote": trade_quote, "strategy": strategy, "timeframe": timeframe, "take_profit_pct": take_profit})
@@ -1482,10 +1491,11 @@ def _submit(cfg, sig, action, reason, position):
             # Leave 5% for IOC price cap and fees; never exceed trade_quote.
             qty=float(cfg["trade_quote"])/float(sig["price"])
         else:
-            if not position: return None
+            if not position or str(position.get("side") or "BUY").upper() == "SELL": return None
             qty=float(position["quantity"])
+            if qty <= 0: return None
         result=tenant_orders.execute_spot_for_customer(cid,{"exchange":exchange,"symbol":symbol,"action":action,
-                                                           "quantity":qty,"intent_id":intent})
+                                                           "quantity":qty,"reduce_only":(action=="SELL"),"intent_id":intent})
         if action=="SELL":
             with auth.db() as c:
                 r=c.execute("SELECT applied_qty,avg_price,state,exchange_order_id FROM tenant_orders WHERE customer_id=? AND intent_id=?",(cid,intent)).fetchone()
@@ -2108,7 +2118,7 @@ def _sweep_all_live_profit_exits(cid=4):
                 if mp <= 0:
                     try:
                         import urllib.request as _ur, json as _js
-                        _rt = _js.loads(_ur.urlopen("https://" + "https://coindcx.com" + "/market_data/v3/current_prices/futures/rt", timeout=4).read().decode())
+                        _rt = _js.loads(_ur.urlopen("https://coindcx.com" + "/market_data/v3/current_prices/futures/rt", timeout=4).read().decode())
                         _prices = _rt.get("prices") or _rt
                         _pinfo = _prices.get(sym) or _prices.get(sym.replace("/", "_")) or {}
                         mp = float(_pinfo.get("mp") or _pinfo.get("ls") or 0.0)
@@ -2121,6 +2131,8 @@ def _sweep_all_live_profit_exits(cid=4):
                 if mp <= 0:
                     continue
                 side_up = str(cp.get("side") or "BUY").upper()
+                if side_up != "BUY":
+                    continue
                 _c_lev = max(1.0, float(cp.get("leverage") or 5.0))
                 pnl_pct = ((((mp - ep) / ep) * 100.0) if side_up == "BUY" else (((ep - mp) / ep) * 100.0)) * _c_lev
                 _hit_exit, _exit_tag = _should_trailing_profit_lock(f'{cid}:{sym}', pnl_pct, target_pct)
@@ -2266,6 +2278,8 @@ def run_cycle():
     import concurrent.futures
     def _eval_one(row):
         cfg = _sanitize_cfg(row)
+        if not (cfg.get("enabled") and cfg.get("execution_enabled")):
+            return {"customer_id": cfg["customer_id"], "exchange": cfg["exchange"], "symbol": cfg["symbol"], "status": "off", "execution_ready": False, "blocks": ["Bot 1 OFF"]}
         if (int(cfg["customer_id"]) == 4 and cfg["exchange"] == "delta" and cfg["symbol"] == "XRPUSD"):
             guard_path = "/opt/trading-server/backups/xrp4_ai_auto/pilot.lock"
             try:
@@ -2322,7 +2336,8 @@ def run_cycle():
             if _mex == "coindcx":
                 import coindcx_native as _cn_b1
                 _cx_b1 = _cn_b1.CoinDCXSpot(tenant_orders._credentials(_mcid, "coindcx"))
-                _mk_list = [(f"{m[:-3]}/INR" if m.endswith("INR") else f"{m[:-4]}/USDT") for r in (_cx_b1._dcx_public_json("/exchange/ticker") or []) for m in [str(r.get("market") or "").upper()] if (m.endswith("INR") or m.endswith("USDT")) and float(r.get("last_price") or 0) > 0]
+                _fut_b1 = {p.split("-")[1].split("_")[0] for p in (_cx_b1._dcx_public_json("/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR") or []) if "-" in str(p)}
+                _mk_list = [f"{b}/INR" for b in sorted(_fut_b1)] if _fut_b1 else ["BTC/INR","ETH/INR","SOL/INR","XRP/INR","DOGE/INR","ADA/INR","SUI/INR","LINK/INR","AVAX/INR","TRX/INR"]
             else:
                 _ex_b1 = tenant_orders._make_exchange(_mex, tenant_orders._credentials(_mcid, _mex))
                 _mks = _ex_b1.load_markets() or {}
@@ -2336,8 +2351,8 @@ def run_cycle():
                 for _bsym in _batch50[:50]:
                     try:
                         _sd = _bot1_pure_ai_eval(market_signal.generate(_mex, _bsym, "15m", "balanced", max_spread_bps=250.0))
-                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= 62.0:
-                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "enabled": 1, "execution_enabled": 1, "trade_quote": (125.0 if _mex in ("coindcx","wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
+                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= (55.0 if _mex == "coindcx" else 62.0):
+                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (137.0 if _mex == "coindcx" else (125.0 if _mex in ("wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0)), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
                             break
                     except Exception:
                         continue

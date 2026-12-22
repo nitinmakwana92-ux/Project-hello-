@@ -1,3 +1,5 @@
+import sys; sys.path.insert(0, '/opt/trading-server/app')
+from coindcx_native import _dcx_http_get_json
 import sqlite3
 # BOT2_FORCE_5X_LEVERAGE_V1
 
@@ -54,13 +56,10 @@ def _all_active_customers():
         return [4]
 
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     c = conn.cursor()
     c.execute("CREATE TABLE IF NOT EXISTS bot_config (id INTEGER PRIMARY KEY, enabled INTEGER DEFAULT 0, trade_amount REAL DEFAULT 220.0, min_drop_percent REAL DEFAULT -1.5, profit_target REAL DEFAULT 10.0, updated_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY AUTOINCREMENT, exchange TEXT DEFAULT 'coindcx', symbol TEXT, side TEXT, amount REAL, price REAL, quote_spent REAL DEFAULT 0, order_id TEXT, status TEXT, pnl_pct REAL DEFAULT 0, created_at INTEGER)")
-    c.execute("UPDATE trades SET status='CANCELLED_PAPER' WHERE order_id LIKE 'PAPER-%' AND status='OPEN'")
-    try: c.execute("UPDATE paper_positions SET status='CLOSED_PAPER' WHERE status='OPEN'")
-    except Exception: pass
     c.execute("INSERT OR IGNORE INTO bot_config (id, enabled, trade_amount, min_drop_percent, profit_target, updated_at) VALUES (1, 0, 220.0, -1.5, 10.0, ?)", (int(time.time()),))
     conn.commit(); conn.close()
 
@@ -74,7 +73,13 @@ def get_live_config():
         row = (int(t_row[0] or 0), row[1], row[2], float(t_row[1] or row[3] or 5.0), int(t_row[2] or row[4] or 0))
     conn.close()
     en_v, _, md_v, tp_v, b_ts = row if row else (0, 220.0, -1.5, 10.0, 0)
-    enabled = bool(en_v)
+    try:
+        _sw_c = sqlite3.connect(DB_PATH, timeout=15.0)
+        _sw_on = _sw_c.execute("SELECT COUNT(*) FROM bot2_exchange_switches WHERE customer_id=? AND enabled=1", (int(CUSTOMER_ID),)).fetchone()[0] > 0
+        _sw_c.close()
+        enabled = bool(en_v) and _sw_on
+    except Exception:
+        enabled = bool(en_v)
     min_drop = -abs(float(md_v if md_v is not None else -1.5))
     target_pct = float(tp_v if tp_v is not None else 10.0)
     try:
@@ -184,7 +189,7 @@ def _bot2_7indicator_consensus_ok(ex_name, sym):
         s_votes = str(suite.get("bot2_short_votes") or "0/7")
         # Allow SHORT only when 7-Indicator No-Ego Consensus confirms SELL/SHORT (>=4/7 short votes)
         short_num = int(s_votes.split("/")[0]) if "/" in s_votes else 0
-        ok = (act == "SELL") or (short_num >= 4)
+        ok = (act == "SELL") or (short_num >= 3)
         if not ok:
             logger.info("Bot2 7-Indicator Consensus blocked premature SHORT [%s %s]: act=%s, short_votes=%s", ex_name, sym, act, s_votes)
         return ok
@@ -365,14 +370,14 @@ def _reconciled_sell_pnl_pct(ex_name, sym, entry_price, opened_at=None):
 
 
 def sell_live_targets(enabled_ex, target_pct):
-    conn = sqlite3.connect(DB_PATH)
-    rows = conn.execute("SELECT id, exchange, symbol, side, amount, price, created_at FROM trades WHERE side IN ('SELL','BUY') AND status='OPEN' AND order_id NOT LIKE 'PAPER-%'").fetchall()
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    rows = conn.execute("SELECT id, exchange, symbol, side, amount, price, created_at FROM trades WHERE side IN ('SELL','BUY') AND status='OPEN'").fetchall()
     conn.close()
     wallet_cache = {}
     if "delta" in enabled_ex:
         try:
             d_live = {str(p.get("product_symbol") or "").upper() for p in ((delta_tenant.positions_for_customer(CUSTOMER_ID) or {}).get("positions") or []) if float(p.get("signed_size") or 0) != 0}
-            c_d = sqlite3.connect(DB_PATH)
+            c_d = sqlite3.connect(DB_PATH, timeout=30.0)
             d_open = c_d.execute("SELECT id, symbol, price, created_at FROM trades WHERE exchange='delta' AND side IN ('BUY','SELL') AND status='OPEN'").fetchall()
             for dtid, dsym, dentry, dcreated in d_open:
                 if str(dsym).upper() not in d_live:
@@ -434,7 +439,7 @@ def sell_live_targets(enabled_ex, target_pct):
                     wallet_cache[ex_name] = None
             wmap = wallet_cache.get(ex_name)
             if isinstance(wmap, dict) and float(wmap.get(base_coin, 0.0)) <= 0.0:
-                c = sqlite3.connect(DB_PATH)
+                c = sqlite3.connect(DB_PATH, timeout=30.0)
                 _spnl = _reconciled_sell_pnl_pct(ex_name, sym, ep, created_at)
                 c.execute("UPDATE trades SET status='CLOSED_SOLD', pnl_pct=? WHERE id=? AND status='OPEN'", (_spnl, tid))
                 c.commit(); c.close()
@@ -459,20 +464,20 @@ def sell_live_targets(enabled_ex, target_pct):
             except Exception:
                 pass
             logger.info("LIVE %s MONITOR [%s %s] entry=%s live=%s pnl=%+.2f%% target=%.2f%%", ("SHORT" if is_short else "LONG"), ex_name, sym, ep, cp, pnl, ex_target_pct)
-            if pnl >= ex_target_pct:
-                exit_tag = "CLOSED_TP"
+            if pnl >= ex_target_pct or pnl <= -5.0:
+                exit_tag = "CLOSED_TP" if pnl >= ex_target_pct else "CLOSED_SL"
                 oid = f"BOT2CLOSE-{CUSTOMER_ID}-{tid}-{int(time.time())}"
                 res = submit_real_order(ex_name, sym, close_action, float(amt), oid, reduce_only=True) or {}
                 oid = str((res.get("order") or res).get("exchange_order_id") or (res.get("order") or res).get("id") or oid)
                 now = int(time.time())
-                c = sqlite3.connect(DB_PATH)
+                c = sqlite3.connect(DB_PATH, timeout=30.0)
                 c.execute("UPDATE trades SET status=?, pnl_pct=? WHERE id=? AND status='OPEN'", (exit_tag, round(pnl, 4), tid))
                 c.execute("INSERT INTO trades (exchange,symbol,side,amount,price,quote_spent,order_id,status,pnl_pct,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)", (ex_name, sym, close_action, amt, cp, round(float(amt)*cp, 8), oid, "FILLED", round(pnl, 4), now))
                 c.commit(); c.close()
                 logger.info("LIVE REAL %s CLOSE [%s %s] qty=%s exit=%s pnl=%.2f%% oid=%s", ("SHORT" if is_short else "LONG"), ex_name, sym, amt, cp, pnl, oid)
         except Exception as e:
             if "no eligible position" in str(e).lower() or "exceeds or opposes" in str(e).lower():
-                c_fix = sqlite3.connect(DB_PATH)
+                c_fix = sqlite3.connect(DB_PATH, timeout=30.0)
                 c_fix.execute("UPDATE trades SET status=\"CLOSED_RECONCILED\", pnl_pct=? WHERE id=? AND status=\"OPEN\"", (round(pnl, 4), tid))
                 c_fix.commit(); c_fix.close()
                 logger.info("AUTO-CLEANED ALREADY-CLOSED DELTA POSITION [%s %s]", ex_name, sym)
@@ -485,25 +490,33 @@ FUTURES_SHORT_EXCHANGES = {"delta", "coindcx"}
 def buy_live_dips(ex_name, min_drop):
     ex_l = str(ex_name or "").strip().lower()
     is_futures_short = ex_l in FUTURES_SHORT_EXCHANGES
-    conn = sqlite3.connect(DB_PATH)
+    if not is_futures_short:
+        return
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     cfg = conn.execute("SELECT trade_amount FROM bot_config WHERE id=1").fetchone()
-    open_syms = {s for (s,) in conn.execute("SELECT symbol FROM trades WHERE exchange=? AND side IN ('SELL','BUY') AND status='OPEN' AND order_id NOT LIKE 'PAPER-%'", (ex_name,)).fetchall()}
+    open_syms = {s for (s,) in conn.execute("SELECT symbol FROM trades WHERE exchange=? AND side IN ('SELL','BUY') AND status='OPEN'", (ex_name,)).fetchall()}
     conn.close()
-    if len(open_syms) >= 12: return
+    if len(open_syms) >= (5 if ex_l == "coindcx" else 12): return
     amt_cfg = max(80.0, float(next(iter(cfg))) if cfg and next(iter(cfg)) is not None else 80.0)
     dips = fetch_dips(ex_name, min_drop)
     if ex_l == "coindcx":
         # COINDCX_SPOT_INR_BUY_ON: Trade native CoinDCX Spot INR pairs directly in Bot 2
         _conv = [{**d, "symbol": (str(d.get("symbol")).split("/")[0].upper() + "/INR"), "quote": "INR"} for d in (dips or [])]
-        if len(_conv) < 55:
-            try:
-                import coindcx_native as _cn_all
-                _cx_all = _cn_all.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
-                _all_cdx = [{"symbol": (f"{m[:-3]}/INR" if m.endswith("INR") else f"{m[:-4]}/USDT"), "quote": ("INR" if m.endswith("INR") else "USDT"), "drop": float(r.get("change_24_hour") or 0.0), "price": float(r.get("last_price") or 0.0)} for r in (_cx_all._dcx_public_json("/exchange/ticker") or []) for m in [str(r.get("market") or "").upper()] if (m.endswith("INR") or m.endswith("USDT")) and float(r.get("last_price") or 0.0) > 0]
-                _seen_s = {x["symbol"] for x in _conv}
-                _conv.extend([x for x in _all_cdx if x["symbol"] not in _seen_s])
-            except Exception:
-                pass
+        try:
+            import coindcx_native as _cn_all
+            _cx_all = _cn_all.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
+            _fut_bases = {str(p).split("-")[1].split("_")[0].upper() for p in (_cx_all._dcx_public_json("/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR") or []) if "-" in str(p)}
+            _tmap = {str(r.get("market") or "").upper(): r for r in (_cx_all._dcx_public_json("/exchange/ticker") or [])}
+            _all_cdx = []
+            for _fb in sorted(_fut_bases):
+                _tr = _tmap.get(f"{_fb}INR") or _tmap.get(f"{_fb}USDT") or {}
+                _px = float(_tr.get("last_price") or 0.0)
+                if _px > 0:
+                    _all_cdx.append({"symbol": f"{_fb}/INR", "quote": "INR", "drop": float(_tr.get("change_24_hour") or 0.0), "price": _px})
+            if _all_cdx:
+                _conv = _all_cdx
+        except Exception:
+            pass
         dips = _conv
     if not dips: return
     try:
@@ -540,7 +553,8 @@ def buy_live_dips(ex_name, min_drop):
             return
         # BOT2_PURE_MULTI_INDICATOR_STRATEGY_V2 (100% PURE INDICATORS ONLY - ZERO AI)
         placed_this_cycle = 0
-        for it in dips[:60]:
+        import random as _rnd2; _sub_dips = list(dips[:10]) + _rnd2.sample(dips[10:], min(8, max(0, len(dips) - 10)))
+        for it in _sub_dips:
             if placed_this_cycle >= 1: break
             if len(open_syms) >= 2: break
             sym, q, px = str(it.get("symbol") or ""), str(it.get("quote") or "").upper(), float(it.get("price") or 0)
@@ -557,7 +571,8 @@ def buy_live_dips(ex_name, min_drop):
                 elif str(ex_name).lower() == "coindcx":
                     import coindcx_native as _cn_b2
                     _cx_b2 = _cn_b2.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
-                    _crows = [x for x in reversed(_cx_b2._dcx_public_json(f"/market_data/candles?pair=I-{sym.replace('/','_').upper()}&interval=15m&limit=60") or []) if float(x.get("close") or 0) > 0]
+                    time.sleep(0.35)
+                    _crows = [x for x in reversed(_dcx_http_get_json(f"https://public.coindcx.com/market_data/candles?pair=I-{sym.replace('/','_').upper()}&interval=15m&limit=60", timeout=15) or []) if float(x.get("close") or 0) > 0]
                     _closes = [float(x.get("close") or 0) for x in _crows]
                     _highs = [float(x.get("high") or x.get("close") or 0) for x in _crows]
                     _lows = [float(x.get("low") or x.get("close") or 0) for x in _crows]
@@ -618,7 +633,12 @@ def buy_live_dips(ex_name, min_drop):
                     1 if (az2["cci20"] < 0.0 and az2["williams_r"] < -50.0) else 0,
                     1 if (az2["obv_trend"] == "DOWN" or az2["cmf20"] <= 0.0 or az2["mfi14"] < 55.0) else 0,
                     1 if vol_hi else 0,
+                    1 if (az2.get("trend_dir") == "DOWNTREND") else 0,
+                    1 if (az2.get("sr_signal") in ("RESISTANCE_REJECT", "SUPPORT_BREAKDOWN")) else 0,
                 ])
+                if az2.get("trend_dir") == "UPTREND" or az2.get("sr_signal") == "SUPPORT_BOUNCE":
+                    logger.info("BOT2 TREND/SR SKIP [%s %s] trend=%s sr=%s", ex_name, sym, az2.get("trend_dir"), az2.get("sr_signal"))
+                    continue
                 if bear_votes < (4 if ex_l == 'coindcx' else 7):
                     logger.info("BOT2 PURE-STRATEGY SKIP [%s %s] votes=%d/12 RSI=%.1f ADX=%.1f", ex_name, sym, bear_votes, az2["rsi14"], az2["adx14"])
                     continue
@@ -636,6 +656,8 @@ def buy_live_dips(ex_name, min_drop):
                 pass
             if ex_name == "delta":
                 alloc = 4.25  # Strict Rs 80 margin x 5x leverage = Rs 400 (~4.25 USD) notional cap
+            elif ex_name == "coindcx":
+                alloc = min(137.0, round(avail_bal * 0.45, 2))
             elif q == "INR":
                 alloc = max(105.0, min(float(amt_cfg or 125.0), round(avail_bal * 0.90, 2)))
             else:
@@ -663,17 +685,21 @@ def buy_live_dips(ex_name, min_drop):
                     continue
             except Exception:
                 pass
-            entry_side = "SELL" if is_futures_short else "BUY"
+            if not is_futures_short:
+                continue
+            entry_side = "SELL"
             tag = "BOT2SHORT" if is_futures_short else "BOT2DIP"
             oid = f"{tag}-{CUSTOMER_ID}-{int(time.time())}-{abs(hash(sym))%10000}"
             try:
                 res = submit_real_order(ex_name, sym, entry_side, qty, oid, reduce_only=False) or {}
+                if str(res.get("status") or "").lower() in ("skipped", "error"):
+                    continue
             except Exception as _sub_e:
                 logger.info("BOT2 SKIP SYMBOL [%s %s]: %s", ex_name, sym, _sub_e)
                 continue
             oid = str((res.get("order") or res).get("exchange_order_id") or (res.get("order") or res).get("id") or oid)
             now = int(time.time())
-            c = sqlite3.connect(DB_PATH)
+            c = sqlite3.connect(DB_PATH, timeout=30.0)
             c.execute("INSERT INTO trades (customer_id,exchange,symbol,side,amount,price,quote_spent,order_id,status,pnl_pct,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (CUSTOMER_ID, ex_name, sym, entry_side, qty, px, round(alloc, 8), oid, "OPEN", 0.0, now))
             c.commit(); c.close()
             open_syms.add(sym)
@@ -693,7 +719,7 @@ def buy_live_dips(ex_name, min_drop):
 
 def run_bearish_bot():
     init_db()
-    logger.info("Bot 2 REAL LIVE multi-exchange engine started (ALL PAPER TRADING REMOVED)")
+    logger.info("Bot 2 REAL LIVE multi-exchange engine started")
     while True:
         try:
             global CUSTOMER_ID
@@ -701,8 +727,8 @@ def run_bearish_bot():
                 CUSTOMER_ID = int(_cid)
                 enabled, min_drop, target_pct = get_live_config()
                 ex_list = get_enabled_exchanges()
-                sell_live_targets(ex_list or ['delta'], target_pct)
                 if ex_list and enabled:
+                    sell_live_targets(ex_list or ['delta'], target_pct)
                     for ex_name in ex_list:
                         buy_live_dips(ex_name, min_drop)
         except Exception as e:
