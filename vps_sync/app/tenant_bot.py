@@ -263,6 +263,13 @@ def _analyze_buyer_seller_psychology(sig):
     lo = float(sig.get("low") or min(px, op))
     chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
     rsi = float(sig.get("rsi") or sig.get("rsi14") or 52.0)
+    # Trend + Support/Resistance LONG Guard (All Exchanges)
+    _b1_sr = str(sig.get("sr_signal") or "").upper()
+    _b1_td = str(sig.get("trend_dir") or trend_1h).upper()
+    if raw_act == "BUY" and (_b1_td in ("DOWNTREND", "BEARISH") or _b1_sr == "RESISTANCE_REJECT"):
+        return {"action": "HOLD", "confidence": 0.0, "price": px, "symbol": sig.get("symbol"), "reason": f"Bot1 LONG blocked by Trend/SR ({_b1_td}/{_b1_sr})"}
+    if raw_act == "BUY" and (_b1_td in ("UPTREND", "BULLISH") or _b1_sr in ("SUPPORT_BOUNCE", "RESISTANCE_BREAKOUT")):
+        conf = min(99.0, conf + 5.0)
     vol = float(sig.get("volume_ratio") or sig.get("vol_ratio") or 1.0)
     imb = float(sig.get("book_imbalance_pct") or 0.0)
     sup = float(sig.get("support") or (px * 0.975))
