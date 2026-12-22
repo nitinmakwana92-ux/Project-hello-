@@ -488,7 +488,7 @@ def buy_live_dips(ex_name, min_drop):
     cfg = conn.execute("SELECT trade_amount FROM bot_config WHERE id=1").fetchone()
     open_syms = {s for (s,) in conn.execute("SELECT symbol FROM trades WHERE exchange=? AND side IN ('SELL','BUY') AND status='OPEN'", (ex_name,)).fetchall()}
     conn.close()
-    if len(open_syms) >= 12: return
+    if len(open_syms) >= (1 if ex_l == "coindcx" else 12): return
     amt_cfg = max(80.0, float(next(iter(cfg))) if cfg and next(iter(cfg)) is not None else 80.0)
     dips = fetch_dips(ex_name, min_drop)
     if ex_l == "coindcx":

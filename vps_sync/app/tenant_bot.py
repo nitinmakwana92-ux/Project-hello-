@@ -2129,6 +2129,8 @@ def _sweep_all_live_profit_exits(cid=4):
                 if mp <= 0:
                     continue
                 side_up = str(cp.get("side") or "BUY").upper()
+                if side_up != "BUY":
+                    continue
                 _c_lev = max(1.0, float(cp.get("leverage") or 5.0))
                 pnl_pct = ((((mp - ep) / ep) * 100.0) if side_up == "BUY" else (((ep - mp) / ep) * 100.0)) * _c_lev
                 _hit_exit, _exit_tag = _should_trailing_profit_lock(f'{cid}:{sym}', pnl_pct, target_pct)
