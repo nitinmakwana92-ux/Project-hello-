@@ -1206,7 +1206,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Color(0xFFFF1744), Color(0xFFFFEA00), Color(0xFF00E676),
                         Color(0xFF00E5FF), Color(0xFF2979FF), Color(0xFFD500F9), Color(0xFFFF1744)
                     )
-                    val savedSellTpPct = context.getSharedPreferences("trading_bot_prefs", 0).getFloat("sell_profit_target_pct", 20.0f).toDouble().coerceIn(1.0, 100.0)
+                    val savedSellTpPct = context.getSharedPreferences("trading_bot_prefs", 0).getFloat("sell_profit_target_pct_${activeExchangeKey.ifBlank { "coindcx" }}", targetProfitPct.toFloat()).toDouble().coerceIn(1.0, 100.0)
                     filteredPositions.take(50).forEach { p ->
                         val isShort = p.side.equals("SELL", true) || p.side.equals("SHORT", true)
                         val isCdxPos = p.exchange.equals("coindcx", ignoreCase = true)

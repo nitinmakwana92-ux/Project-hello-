@@ -2876,7 +2876,7 @@ class TradingViewModel(
     // The hourly cap is a safety ceiling; the bot only submits orders when
     // its live strategy actually produces a qualified signal.
     private val _targetProfitPct = MutableStateFlow(
-        prefs.getFloat("sell_profit_target_pct", 3.0f).toDouble().coerceIn(1.0, 100.0)
+        prefs.getFloat("sell_profit_target_pct_" + currentNormExchange(), 15.0f).toDouble().coerceIn(1.0, 100.0)
     )
     val targetProfitPct: StateFlow<Double> = _targetProfitPct.asStateFlow()
     private val _vpsRealizedPnl = MutableStateFlow(0.0)
@@ -2982,7 +2982,8 @@ class TradingViewModel(
                     }
                     val payload = org.json.JSONObject().apply {
                         put("profit_target", safeValue)
-                        put("exchange", autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "").let { if (it.contains("delta")) "delta" else it.ifBlank { "coindcx" } }).put("take_profit_pct", safeValue)
+                        put("exchange", currentNormExchange())
+                        put("take_profit_pct", safeValue)
                     }.toString()
                     conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                     conn.responseCode
@@ -2994,10 +2995,10 @@ class TradingViewModel(
 
     fun setTargetProfitPct(value: Double) {
         val safeValue = value.coerceIn(1.0, 100.0)
-        val exKey = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "").ifBlank { "default" }
+        val exKey = currentNormExchange()
         _targetProfitPct.value = safeValue
         prefs.edit()
-            .putFloat("sell_profit_target_pct", safeValue.toFloat())
+            .remove("sell_profit_target_pct")
             .putFloat("sell_profit_target_pct_$exKey", safeValue.toFloat())
             .commit()
         viewModelScope.launch(Dispatchers.IO) {
@@ -3080,7 +3081,7 @@ class TradingViewModel(
         autoExchangeName.value = normalized
         val swKey = normalized.trim().lowercase(Locale.US).replace(" ", "")
         _tradeAmount.value = prefs.getString("auto_trade_amount_$swKey", "").orEmpty()
-        _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_$swKey", prefs.getFloat("sell_profit_target_pct", 3.0f)).toDouble().coerceIn(1.0, 100.0)
+        _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_" + currentNormExchange(), 15.0f).toDouble().coerceIn(1.0, 100.0)
         val normExSw = if (swKey in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else swKey
         _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
