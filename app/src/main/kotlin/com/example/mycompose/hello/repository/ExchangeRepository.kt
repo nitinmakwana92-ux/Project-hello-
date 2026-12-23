@@ -743,6 +743,7 @@ private fun tenantHttp(
             ?.use { it.readText() }
             .orEmpty()
 
+        c.disconnect()
         TenantHttpResult(code, body)
     } catch (e: Exception) {
         TenantHttpResult(-1, e.message ?:"network error")
@@ -2239,13 +2240,16 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                         result =""
                         connected = false
                         scope.launch {
-                            val r = tenantConnectExchange(
-                                ctx = ctx,
-                                spec = sel,
-                                apiKey = apiKey.trim(),
-                                secret = secretKey.trim(),
-                                passphrase = passphrase.trim()
-                            )
+                            try {
+                            val r = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                                tenantConnectExchange(
+                                    ctx = ctx,
+                                    spec = sel,
+                                    apiKey = apiKey.trim(),
+                                    secret = secretKey.trim(),
+                                    passphrase = passphrase.trim()
+                                )
+                            } ?: "❌ ${sel.name}: Connection timed out (12s) — check internet & retry"
                             connected = r.startsWith("✅")
                             if (connected) {
                                 ctx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).edit().putString("auto_trade_exchange", sel.name).putString("auto_exchange", sel.name).commit()
@@ -2298,7 +2302,12 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                                 connected = false
                                 result = if (activeTenantSession(ctx) != null && r.isNotBlank()) r else "🔒 Customer VPS Login required — Login to VPS first so ${sel.name} connects with VPS verified + auto reconnect enabled"
                             }
-                            phase ="done"
+                            } catch (ex: Exception) {
+                                connected = false
+                                result = "❌ ${sel.name}: ${ex.message ?: "Connection error"}"
+                            } finally {
+                                phase ="done"
+                            }
                         }
                     },
                     ctx = ctx
