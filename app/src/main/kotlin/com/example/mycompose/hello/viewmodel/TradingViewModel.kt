@@ -1032,7 +1032,7 @@ private suspend fun execute(request:Request):Pair<Int,String> = withContext(Disp
                 var latest = submitted
                 repeat(8) {
                     if (latest.filled || terminalRejected(latest.status)) return@repeat
-                    delay(15_000L)
+                    delay(400L)
                     val checked = getOrderStatus(e.label, credentials, submitted.orderId, request.symbol)
                     if (checked.status !="ERROR"&& checked.status !="UNSUPPORTED") latest = checked
                 }
@@ -2285,7 +2285,7 @@ for (page in 0 until 20) {
                     }
                 }
             }
-            delay(15_000L)
+            delay(400L)
         }
 
         // A market order can fill so quickly that it never appears in open
@@ -4161,7 +4161,7 @@ class TradingViewModel(
                 }
                 // VPS remains the 24x7 execution owner. Keep the Android-side
                 // scanner responsive without continuously heating/waking the phone.
-                delay(15_000L)
+                delay(400L)
             }
             Log.d("AUTO_BOT","Bot loop stopped") // 46-exchanges live BUY active
         }
@@ -7137,7 +7137,7 @@ private suspend fun fetchLogos(){
                 }
             }
             if(aiUniverse.size >= 60) break
-            delay(15_000L)
+            delay(400L)
         }
         _logoMap.value=map
         top3000AiMarkets.value=aiUniverse.take(60)

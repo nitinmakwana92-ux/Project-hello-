@@ -570,7 +570,7 @@ def buy_live_dips(ex_name, min_drop):
                 elif str(ex_name).lower() == "coindcx":
                     import coindcx_native as _cn_b2
                     _cx_b2 = _cn_b2.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
-                    time.sleep(0.35)
+                    pass
                     _crows = [x for x in reversed(_dcx_http_get_json(f"https://public.coindcx.com/market_data/candles?pair=I-{sym.replace('/','_').upper()}&interval=15m&limit=60", timeout=15) or []) if float(x.get("close") or 0) > 0]
                     _closes = [float(x.get("close") or 0) for x in _crows]
                     _highs = [float(x.get("high") or x.get("close") or 0) for x in _crows]
