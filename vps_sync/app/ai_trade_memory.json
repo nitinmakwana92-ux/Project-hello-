@@ -1,0 +1,26 @@
+{
+  "delta:CRCLBUSD": {
+    "wins": 0,
+    "losses": 1,
+    "net_pnl": -0.1062,
+    "block_until": 1797731822
+  },
+  "delta:BLESSUSD": {
+    "wins": 1,
+    "losses": 1,
+    "net_pnl": -0.1158,
+    "block_until": 0
+  },
+  "delta:NEIROUSD": {
+    "wins": 0,
+    "losses": 1,
+    "net_pnl": -0.1733,
+    "block_until": 1797737186
+  },
+  "delta:AVAAIUSD": {
+    "wins": 0,
+    "losses": 1,
+    "net_pnl": -0.2374,
+    "block_until": 1797740000
+  }
+}

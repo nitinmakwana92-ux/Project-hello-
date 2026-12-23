@@ -1,0 +1,7 @@
+{
+  "min_votes": 5,
+  "tp_pct": 3.8,
+  "sl_pct": -1.0,
+  "leverage": 1.0,
+  "model": "coinswitch-7ind-v1"
+}

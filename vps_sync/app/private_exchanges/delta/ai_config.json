@@ -1,0 +1,7 @@
+{
+  "min_votes": 5,
+  "tp_pct": 3.8,
+  "sl_pct": -1.0,
+  "leverage": 5.0,
+  "model": "delta-7ind-v1"
+}

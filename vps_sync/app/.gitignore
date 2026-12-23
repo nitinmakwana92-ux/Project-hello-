@@ -1,0 +1,33 @@
+# Ignore Gradle project-specific cache directory
+.gradle
+# Ignore ACS editor directory
+.acside
+# Ignore Kotlin directory
+.kotlin
+# Ignore Gradle build output directory
+build
+# Secrets and local credentials
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+.env
+.env.*
+local.properties
+secrets.properties
+**/secrets/**
+**/*secret*
+**/*credentials*
+*.db
+*.sqlite3
+*.bak*
+*.backup*
+*.before_*
+*.pre_*
+__pycache__/
+logs/
+safety_checks/
+.gradle/
+app/build/
+*.db-*
