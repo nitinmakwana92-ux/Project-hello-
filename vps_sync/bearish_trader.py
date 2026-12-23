@@ -198,9 +198,7 @@ def _bot2_7indicator_consensus_ok(ex_name, sym):
         return True
 
 def submit_real_order(ex_name, sym, side, qty, oid, reduce_only=False):
-    if str(side or "").strip().upper() == "SELL" and not reduce_only:
-        if not _bot2_7indicator_consensus_ok(ex_name, sym):
-            return {"status": "skipped", "reason": "7_Indicator_Consensus_Wait_Short"}
+    # Bot 2 uses 100% Pure Bearish Strategy (zero AI / zero 11-AI-tools)
     ex_l = str(ex_name or "").strip().lower()
     if ex_l == "delta":
         prod = delta_tenant._product(sym)
@@ -671,20 +669,7 @@ def buy_live_dips(ex_name, min_drop):
             else:
                 qty = round(alloc / px, 6)
             if qty <= 0: continue
-            # 5-AGENT FULL-PROFIT AI GUARD FOR BOT 2 (All Exchanges)
-            try:
-                import json as _j2, time as _t2
-                _m2 = _j2.loads(open("/opt/trading-server/app/ai_trade_memory.json", encoding="utf-8").read())
-                _k2 = f"{ex_l}:{str(sym).upper()}"
-                _r2 = _m2.get(_k2) or {}
-                if int(_r2.get("block_until") or 0) > int(_t2.time()):
-                    logger.info("BOT2 5-AGENT BLOCK [Agent-3 RiskGuard]: 2h cooldown on %s %s", ex_l, sym)
-                    continue
-                if int(_r2.get("losses") or 0) >= 2 and int(_r2.get("wins") or 0) == 0:
-                    logger.info("BOT2 5-AGENT BLOCK [Agent-3 RiskGuard]: repeat loss symbol %s %s", ex_l, sym)
-                    continue
-            except Exception:
-                pass
+            # Pure Bearish Strategy only (no AI guard)
             if not is_futures_short:
                 continue
             entry_side = "SELL"
