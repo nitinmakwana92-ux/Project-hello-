@@ -1557,6 +1557,14 @@ def _ai_confirm_signal(cfg, sig, action):
 
 
 def _process_config(cfg):
+    # _PERMANENT_CDX_GUARD_V1
+    _g_ex = str((cfg or {}).get("exchange") or "").strip().lower()
+    _g_sym = str((cfg or {}).get("symbol") or "").strip().upper()
+    if _g_ex == "coindcx" and _g_sym in ("USDT/INR", "USDC/INR", "USDTINR", "USDCINR"):
+        return {"status": "skipped", "reason": "stablecoin_pair_blocked"}
+    if _g_ex == "coindcx" and _bot2_owns_symbol(_g_ex, _g_sym):
+        return {"status": "skipped", "reason": "held_by_bot2"}
+
     cid=int(cfg["customer_id"]); exchange=cfg["exchange"]; symbol=cfg["symbol"]
     try:
         cfg = dict(cfg)
