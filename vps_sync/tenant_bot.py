@@ -748,6 +748,8 @@ def upsert_config(token, device, payload):
     if any(k in payload for k in ("customer_id", "apiKey", "secret", "credentials")):
         raise tenant_orders.OrderError(403, "Customer identity/credentials forbidden")
     exchange = str(payload.get("exchange") or "").strip().lower()
+    if not str(payload.get("symbol") or "").strip():
+        payload = dict(payload, symbol=("BTCUSD" if exchange == "delta" else "BTC/INR"))
     if exchange not in tenant_orders.ALLOWED_EXCHANGES:
         raise tenant_orders.OrderError(403, "Exchange not approved")
     cap = _capability(exchange)

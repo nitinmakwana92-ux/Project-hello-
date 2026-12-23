@@ -3662,7 +3662,7 @@ class TradingViewModel(
                             val obj = org.json.JSONObject(body)
                             val b1SwObj = obj.optJSONObject("bot1_switches")
                             val b2SwObj = obj.optJSONObject("bot2_switches")
-                            if (b1SwObj != null) {
+                            if (System.currentTimeMillis() > prefs.getLong("bot_toggle_grace_ms", 0L) && b1SwObj != null) {
                                 val k1 = b1SwObj.keys()
                                 val e1 = prefs.edit()
                                 while (k1.hasNext()) {
@@ -3672,7 +3672,7 @@ class TradingViewModel(
                                 e1.apply()
                                 _isBotRunning.value = b1SwObj.optBoolean(currentNormExchange(), false)
                             }
-                            if (b2SwObj != null) {
+                            if (System.currentTimeMillis() > prefs.getLong("bot_toggle_grace_ms", 0L) && b2SwObj != null) {
                                 val k2 = b2SwObj.keys()
                                 val e2 = prefs.edit()
                                 while (k2.hasNext()) {
@@ -9175,31 +9175,18 @@ private suspend fun syncSingleExchangeBot1(enabled: Boolean) {
 
 fun toggleBot() {
     val nextB1 = !_isBotRunning.value
-    val rawEx = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
     val normEx = currentNormExchange()
-    prefs.edit().putBoolean("bot1_enabled_$normEx", nextB1).apply()
+    prefs.edit()
+        .putBoolean("bot1_enabled_$normEx", nextB1)
+        .putLong("bot_toggle_grace_ms", System.currentTimeMillis() + 10_000L)
+        .commit()
+    _isBotRunning.value = nextB1
     if (!nextB1) {
-        _isBotRunning.value = nextB1
         stopBot()
     } else {
-        _isBotRunning.value = nextB1
         startBot()
     }
-    viewModelScope.launch(Dispatchers.IO) {
-        runCatching {
-            val sess = com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) ?: return@runCatching
-            val payload = """{"exchange":"$normEx","enabled":$nextB1,"execution_enabled":$nextB1}"""
-            val conn = (java.net.URL("https", "bot." + "nitinalgo.com", "/v1/bot/config").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"; doOutput = true; connectTimeout = 12000; readTimeout = 15000
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Authorization", "Bearer ${sess.first}")
-                setRequestProperty("X-Device-ID", sess.second)
-            }
-            conn.outputStream.use { it.write(payload.toByteArray()) }
-            conn.responseCode
-            conn.disconnect()
-        }
-    }
+    viewModelScope.launch(Dispatchers.IO) { syncSingleExchangeBot1(nextB1) }
 }
 
 fun toggleBearishBot() {
@@ -9207,7 +9194,7 @@ fun toggleBearishBot() {
     _isBearishRunning.value = next
     val rawEx2 = autoExchangeName.value.trim().lowercase(Locale.US).replace(" ", "")
     val normEx2 = currentNormExchange()
-    prefs.edit().putBoolean("bot2_enabled_$normEx2", next).apply()
+    prefs.edit().putBoolean("bot2_enabled_$normEx2", next).putLong("bot_toggle_grace_ms", System.currentTimeMillis() + 10_000L).commit()
 
     viewModelScope.launch(Dispatchers.IO) {
         try {

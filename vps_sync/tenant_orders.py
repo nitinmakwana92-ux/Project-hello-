@@ -1055,6 +1055,8 @@ def _execute_spot_for_customer(customer_id, payload, factory=None, revalidate=No
             if float(available) < quantity:
                 quantity = _number(ex.amount_to_precision(symbol, float(available) * 0.998), 'precision quantity')
                 notional = price * quantity
+        if str(exchange).lower() == 'coindcx' and str(symbol).upper().endswith('/INR'):
+            notional = 158.0
         if action == 'BUY' and available is not None and math.isfinite(float(available)) and 0 < float(available) < notional and price > 0:
             quantity = _number(ex.amount_to_precision(symbol, (float(available) * 0.96) / price), 'precision quantity')
             notional = price * quantity
