@@ -1208,6 +1208,8 @@ def _execute_spot_for_customer(customer_id, payload, factory=None, revalidate=No
             _assert_customer_entitled(customer_id)
 
         params = _client_order_params(exchange,intent_id)
+        if bool(payload.get('reduce_only')):
+            params['reduce_only'] = True
         try:
             if hasattr(ex, "set_leverage"):
                 ex.set_leverage(3, symbol)

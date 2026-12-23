@@ -536,7 +536,7 @@ def buy_live_dips(ex_name, min_drop):
                 import coindcx_native as _cdx_b2
                 bals_c = (_cdx_b2.device_balance(CUSTOMER_ID) or {}).get("holdings") or []
                 _db2 = _cdx_b2.device_balance(CUSTOMER_ID) or {}
-                avail_bal = max([float(h.get("free") or h.get("total") or 0.0) for h in bals_c if "INR" in str(h.get("asset") or "").upper()] + [float(_db2.get("futures_inr") or 0.0), float(_db2.get("total_inr") or 0.0), 0.0])
+                avail_bal = float(_db2.get("free_inr") or 0.0)
             except Exception:
                 avail_bal = 0.0
         else:

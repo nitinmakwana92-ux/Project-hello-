@@ -677,13 +677,22 @@ class CoinDCXSpot:
     def create_order(self, symbol, order_type, side, amount, price=None, params=None):
         import time
         m = self.market(symbol)
+        ts = int(time.time() * 1000)
+        is_reduce = bool((params or {}).get("reduce_only"))
+        if is_reduce:
+            pos_rows = self._request("POST", "/exchange/v1/derivatives/futures/positions", {"timestamp": ts, "page": "1", "size": "50", "margin_currency_short_name": ["INR", "USDT"]}, private=True) or []
+            pos_id = None
+            for pr in pos_rows:
+                if str(pr.get("pair") or "").upper() == str(m["pair"]).upper() and float(pr.get("active_pos") or 0) != 0:
+                    pos_id = pr.get("id")
+                    break
+            if pos_id:
+                ex_res = self._request("POST", "/exchange/v1/derivatives/futures/positions/exit", {"timestamp": ts, "id": pos_id}, private=True)
+                return {"id": str((ex_res or {}).get("id") or pos_id), "status": "closed", "info": ex_res}
         if m.get("is_spot") and not m.get("is_futures_inr"):
-            ts = int(time.time() * 1000)
             spot_mkt = str(m.get("spot_market") or symbol.replace("/", "")).upper()
             meta = m.get("info") or self._dcx_spot_meta(spot_mkt) or {}
             return self._dcx_spot_order(symbol, spot_mkt, str(side or "").lower(), float(amount), price, params or {}, ts, meta)
-        ts = int(time.time() * 1000)
-        is_reduce = bool((params or {}).get("reduce_only"))
         lev = self._pair_leverage(m["pair"])
         raw_q = float(amount) if is_reduce else (float(amount) * float(lev))
         _px_inr = 0.0
