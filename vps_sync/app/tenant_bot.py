@@ -377,7 +377,10 @@ def _coindcx_variable_multi_order_slice(total_var_budget_inr, open_coindcx_count
     return min(per_order, remaining_budget), max_orders
 
 # BOT1_BOT2_SEPARATE_ISOLATION_V1: Keep Bot 1 & Bot 2 orders completely separate when both are ON
-def _bot2_owns_symbol(cid, ex_name, sym):
+def _bot2_owns_symbol(*args):
+    cid = int(args[0]) if len(args) >= 3 else 4
+    ex_name = args[1] if len(args) >= 3 else args[0]
+    sym = args[2] if len(args) >= 3 else args[1]
     try:
         bc = _safe_sq3_connect("/opt/trading-server/bearish_bot/bearish.db", timeout=3.0)
         row = bc.execute(
