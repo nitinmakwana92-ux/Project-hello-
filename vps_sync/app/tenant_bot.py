@@ -2120,7 +2120,8 @@ def _sweep_all_live_profit_exits(cid=4):
                 q = float(cp.get("quantity") or 0.0)
                 ep = float(cp.get("entry_price") or 0.0)
                 sym = str(cp.get("symbol") or "").upper()
-                if q <= 0 or ep <= 0 or not sym:
+                _cp_side = str(cp.get("side") or "BUY").upper()
+                if q <= 0 or ep <= 0 or not sym or _cp_side != "BUY":
                     continue
                 mp = float(cp.get("mark_price") or 0.0)
                 if mp <= 0:
@@ -2164,9 +2165,13 @@ def _sweep_all_live_profit_exits(cid=4):
                         except Exception:
                             pass
                     if _c_oid and (_c_st in ("closed", "filled") or _c_filled >= q * 0.99):
+                        _sym_inr = sym.replace("/USDT", "/INR")
+                        _pnl_inr = round(((mp - ep) * q * 106.0), 4)
+                        if ep > 0 and mp > 0:
+                            _record_realized(cid, "coindcx", _sym_inr, intent, _pnl_inr)
                         with auth.db() as c2:
-                            c2.execute("DELETE FROM tenant_positions WHERE customer_id=? AND LOWER(exchange)='coindcx' AND UPPER(symbol)=?", (cid, sym))
-                            c2.execute("UPDATE tenant_orders SET state='CLOSED', updated_at=? WHERE customer_id=? AND LOWER(exchange)='coindcx' AND UPPER(symbol)=? AND state='FILLED'", (_ts(), cid, sym))
+                            c2.execute("DELETE FROM tenant_positions WHERE customer_id=? AND LOWER(exchange)='coindcx' AND UPPER(symbol) IN (?, ?)", (cid, sym, _sym_inr))
+                            c2.execute("UPDATE tenant_orders SET state='CLOSED', updated_at=? WHERE customer_id=? AND LOWER(exchange)='coindcx' AND UPPER(symbol) IN (?, ?) AND state='FILLED'", (_ts(), cid, sym, _sym_inr))
                     elif _c_oid and _c_filled > 0:
                         with auth.db() as c2:
                             c2.execute("UPDATE tenant_positions SET quantity=MAX(0.0, quantity-?), updated_at=? WHERE customer_id=? AND LOWER(exchange)='coindcx' AND UPPER(symbol)=?", (_c_filled, _ts(), cid, sym))
@@ -2180,7 +2185,7 @@ def _sweep_all_live_profit_exits(cid=4):
 
     # C. ALL other connected Indian & International Spot exchanges (WazirX, Giottus, ZebPay, Mudrex, CoinSwitch, Unocoin, Bitbns, BuyUcoin, etc.)
     for ex_name in en_ex:
-        if ex_name == "delta":
+        if ex_name in ("delta", "coindcx"):
             continue
         ex_inst = None
         try:
