@@ -840,8 +840,8 @@ class CoinDCXSpot:
             usdt_inr_rate = float(r.get("conversion_rate") or 106.0)
             if usdt_inr_rate <= 1.0: usdt_inr_rate = 106.0
             _s_dir = 1.0 if str(r.get("side") or "BUY").upper() in ("BUY", "LONG") else -1.0
-            calc_inr_pnl = ((mark - entry) * qty * _s_dir * usdt_inr_rate) if quote == "USDT" else ((mark - entry) * qty * _s_dir)
-            pnl = round(raw_upnl, 2) if raw_upnl != 0.0 else round(calc_inr_pnl, 2)
+            calc_inr_pnl = ((mark - entry) * qty * usdt_inr_rate) if quote == "USDT" else ((mark - entry) * qty)
+            pnl = round(calc_inr_pnl, 2) if calc_inr_pnl != 0.0 else round(raw_upnl, 2)
             if not all(math.isfinite(v) for v in (entry, mark, leverage, pnl)): raise ValueError("Invalid CoinDCX position numeric value")
             if entry <= 0 or mark <= 0 or leverage < 1 or not leverage.is_integer(): raise ValueError("Invalid CoinDCX position price or leverage")
             out.append({
