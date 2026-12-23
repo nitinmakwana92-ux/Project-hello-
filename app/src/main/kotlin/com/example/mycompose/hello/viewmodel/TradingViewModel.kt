@@ -9229,7 +9229,7 @@ fun toggleBearishBot() {
                 ).trimEnd('/')
 
             val request = okhttp3.Request.Builder()
-                .url("http://" + "152.67.9.138" + ":8080/v1/bearish/toggle").header("Host", "bot." + "nitinalgo.com")
+                .url(baseUrl + "/v1/bearish/toggle")
                 .post(body)
                 .header("Authorization", "Bearer ${session.first}")
                 .header("X-Device-ID", session.second)
