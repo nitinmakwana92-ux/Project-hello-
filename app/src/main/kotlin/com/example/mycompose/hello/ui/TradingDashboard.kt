@@ -92,7 +92,7 @@ fun AppPullToRefreshBox(
         if (refreshing) {
             onRefresh()
             Toast.makeText(ctx, "🔄 Refreshing entire app • Live exchange data...", Toast.LENGTH_SHORT).show()
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
             refreshing = false
             pullPx = 0f
         }
@@ -292,7 +292,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(Unit) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             deltaMonitorNowMs = System.currentTimeMillis()
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
     val localStats by viewModel.marketStats.collectAsState()
@@ -405,7 +405,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
 
@@ -433,7 +433,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             serviceSignal=TradingViewModel.peekServiceSignal()
             signalClockMs=System.currentTimeMillis()
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
     val logoMap by viewModel.logoMap.collectAsState()
@@ -467,7 +467,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     }
                 }
             }.getOrDefault(false)
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
 
@@ -482,7 +482,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 lastBeat > 0L && now >= lastBeat && now - lastBeat < 7 * 60_000L
             androidManagerConfigured =
                 managerPrefs.getBoolean("position_manager_enabled", false)
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
 
@@ -490,7 +490,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
     LaunchedEffect(activeExchangeKey, globalRefreshTick) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             viewModel.refreshLiveDeltaPositionsNow()
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
         }
     }
     var tpSlTrade by remember { mutableStateOf<BotTrade?>(null) }
@@ -617,7 +617,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         }
                     }.getOrNull()?.takeIf { it > 0.0 && it.isFinite() }
                 }
-                kotlinx.coroutines.delay(5_000L)
+                kotlinx.coroutines.delay(1_000L)
             }
         }
 
@@ -741,7 +741,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         ok
                     }.getOrDefault(true)
                 }
-                kotlinx.coroutines.delay(5_000L)
+                kotlinx.coroutines.delay(1_000L)
             }
         }
         val effectiveVpsOnline = (vpsHealthy == true) || liveDomainHealthy
@@ -804,7 +804,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     c.disconnect()
                                 }
                             }
-                            kotlinx.coroutines.delay(5_000L)
+                            kotlinx.coroutines.delay(1_000L)
                         }
                     }
                     val actual = if (hasVps) pipeline else (serviceSignal?.pipeline ?: pipeline)
@@ -1106,7 +1106,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     LaunchedEffect(activeExchangeKey) {
                         while (true) {
                             runCatching { com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges() }
-                            kotlinx.coroutines.delay(5_000L)
+                            kotlinx.coroutines.delay(1_000L)
                         }
                     }
                     LaunchedEffect(activeExchangeKey, activeExFilter) {
@@ -1115,18 +1115,6 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 runCatching {
                                     val mergedMarks = LinkedHashMap<String, Double>(live46Marks)
                                     mergedMarks.putAll(com.example.mycompose.hello.exchanges.ExchangeLiveHttp.getAllLivePricesMap())
-                                    val list46 = com.example.mycompose.hello.exchanges.All46ExchangesRegistry.fetchAll46LiveCoins()
-                                    for (item in list46) {
-                                        if (item.price > 0.0 && item.price.isFinite()) {
-                                            val exKey = item.exchange.uppercase(Locale.US)
-                                            val symKey = item.symbol.uppercase(Locale.US).replace("-", "/")
-                                            val bareKey = symKey.replace("/", "")
-                                            mergedMarks["$exKey:$symKey"] = item.price
-                                            mergedMarks["$exKey:$bareKey"] = item.price
-                                            mergedMarks[symKey] = item.price
-                                            mergedMarks[bareKey] = item.price
-                                        }
-                                    }
                                     val targets = (linkedSetOf("delta", "coindcx", activeExFilter) + vpsConnectedExchanges.map { val n = it.trim().lowercase(Locale.US).replace(" ", ""); if (n in setOf("deltadia", "deltaindia")) "delta" else n }).filter { it.isNotBlank() && it != "exchange" }
                                     for (exT in targets) {
                                         val rawJson = com.example.mycompose.hello.exchanges.ExchangeLiveHttp.getVpsMarketData(exT, 250) ?: continue
@@ -1148,7 +1136,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                     if (mergedMarks.isNotEmpty()) live46Marks = mergedMarks
                                 }
                             }
-                            kotlinx.coroutines.delay(5_000L)
+                            kotlinx.coroutines.delay(1_000L)
                         }
                     }
                     val filteredPositions = liveDeltaPositions.map { pos ->
@@ -1735,7 +1723,7 @@ private fun UnusedOldChartDialog(
                 }.getOrDefault(emptyList())
             }
             if (fetched.isNotEmpty()) candles = fetched
-            kotlinx.coroutines.delay(5_000L)
+            kotlinx.coroutines.delay(1_000L)
             chartTick++
         }
     }
