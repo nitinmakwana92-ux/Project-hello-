@@ -1562,7 +1562,7 @@ def _process_config(cfg):
     _g_sym = str((cfg or {}).get("symbol") or "").strip().upper()
     if _g_ex == "coindcx" and _g_sym in ("USDT/INR", "USDC/INR", "USDTINR", "USDCINR"):
         return {"status": "skipped", "reason": "stablecoin_pair_blocked"}
-    if _g_ex == "coindcx" and _bot2_owns_symbol(_g_ex, _g_sym):
+    if _g_ex == "coindcx" and _bot2_owns_symbol(int((cfg or {}).get("customer_id") or 4), _g_ex, _g_sym):
         return {"status": "skipped", "reason": "held_by_bot2"}
 
     cid=int(cfg["customer_id"]); exchange=cfg["exchange"]; symbol=cfg["symbol"]
@@ -2352,7 +2352,8 @@ def run_cycle():
                 import coindcx_native as _cn_b1
                 _cx_b1 = _cn_b1.CoinDCXSpot(tenant_orders._credentials(_mcid, "coindcx"))
                 _fut_b1 = {p.split("-")[1].split("_")[0] for p in (_cx_b1._dcx_public_json("/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR") or []) if "-" in str(p)}
-                _mk_list = [f"{b}/INR" for b in sorted(_fut_b1)] if _fut_b1 else ["BTC/INR","ETH/INR","SOL/INR","XRP/INR","DOGE/INR","ADA/INR","SUI/INR","LINK/INR","AVAX/INR","TRX/INR"]
+                _TOP10_B1 = {'BTC','ETH','SOL','XRP','BNB','ADA','AVAX','DOGE','LINK','SUI'}
+                _mk_list = [f"{b}/INR" for b in sorted(_fut_b1 & _TOP10_B1)] if _fut_b1 else ["BTC/INR","ETH/INR","SOL/INR","XRP/INR","DOGE/INR","ADA/INR","SUI/INR","LINK/INR","AVAX/INR","TRX/INR"]
             else:
                 _ex_b1 = tenant_orders._make_exchange(_mex, tenant_orders._credentials(_mcid, _mex))
                 _mks = _ex_b1.load_markets() or {}
@@ -2366,7 +2367,7 @@ def run_cycle():
                 for _bsym in _batch50[:50]:
                     try:
                         _sd = _bot1_pure_ai_eval(market_signal.generate(_mex, _bsym, "15m", "balanced", max_spread_bps=250.0))
-                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= (55.0 if _mex == "coindcx" else 62.0):
+                        if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= 72.0:
                             _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (137.0 if _mex == "coindcx" else (125.0 if _mex in ("wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0)), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
                             break
                     except Exception:
