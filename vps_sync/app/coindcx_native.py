@@ -826,7 +826,7 @@ class CoinDCXSpot:
             mark = float(r.get("mark_price") or entry)
             try:
                 import subprocess as _sp_rt, json as _js_rt
-                _rt_url = 'https://public.coindcx.com/market_data/v3/current_prices/futures/rt' + "/market_data/v3/current_prices/futures/rt"
+                _rt_url = 'https://public.coindcx.com/market_data/v3/current_prices/futures/rt'
                 _rt_out = _sp_rt.check_output(["curl", "-sS", "--http1.1", "--connect-timeout", "4", "--max-time", "6", "-H", "User-Agent: Mozilla/5.0", _rt_url], timeout=8).decode("utf-8", "replace")
                 _rt_data = _js_rt.loads(_rt_out) or {}
                 _p_obj = (_rt_data.get("prices") or {}).get(pair) or {}
