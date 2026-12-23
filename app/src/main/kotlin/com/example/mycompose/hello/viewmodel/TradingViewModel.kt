@@ -2728,7 +2728,7 @@ class TradingViewModel(
                         }
                     }
                 }
-                kotlinx.coroutines.delay(60_000L)
+                kotlinx.coroutines.delay(1_000L)
             }
         }
         fetchCoinDCXBalance()
@@ -2934,6 +2934,8 @@ class TradingViewModel(
                         )
                     }
                     if (symbol.isBlank()) _liveDeltaPositions.value = emptyList() else _liveDeltaPositions.value = _liveDeltaPositions.value.filterNot { it.symbol.equals(symbol, true) }
+                    refreshLiveDeltaPositions()
+                    refreshAutoExchangeBalance()
                 } else {
                     val errMsg = runCatching { org.json.JSONObject(respTxt).optString("message") }.getOrNull().orEmpty().ifBlank { "HTTP $code" }
                     withContext(Dispatchers.Main) {
@@ -3721,7 +3723,7 @@ class TradingViewModel(
                         conn.disconnect()
                     }
                 } catch (_: Exception) {}
-                kotlinx.coroutines.delay(10_000L)
+                kotlinx.coroutines.delay(1_000L)
             }
         }
     }
@@ -3952,7 +3954,7 @@ class TradingViewModel(
                     Log.e("POSITION_MANAGER","Background manager error: ${e.message}", e)
                 }
 
-                delay(30_000L)
+                delay(1_000L)
             }
         }
     }
@@ -7087,7 +7089,7 @@ private fun startPriceTicker(){
             // Avoid a permanent 5-second REST refresh on the handset. The VPS
             // remains the 24x7 execution source; 15s keeps the UI live without
             // continuously waking radio/CPU.
-            delay(15_000L)
+            delay(1_000L)
         }
     }
 }
