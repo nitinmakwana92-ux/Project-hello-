@@ -29,7 +29,7 @@ def status(self):
         conn.close()
         target_pct = float(row["profit_target"] or 20.0) if row else 20.0
         ex_list = []
-        try:
+try:
             ac = sqlite3.connect(AUTH_DB)
             ac.row_factory = sqlite3.Row
             ar = ac.cursor().execute("SELECT COALESCE(NULLIF(take_profit_pct,0), NULLIF(profit_target,0), 20.0) AS tp FROM tenant_bot_configs WHERE customer_id=4 ORDER BY updated_at DESC LIMIT 1").fetchone()
@@ -38,9 +38,10 @@ def status(self):
             for er in ac.cursor().execute("SELECT LOWER(exchange) AS ex FROM tenant_exchange_accounts WHERE customer_id=4 AND enabled=1").fetchall():
                 if er["ex"] in INDIA_EX:
                     ex_list.append(er["ex"].upper())
-            ac.close()
-        except Exception:
-            pass
+        except sqlite3.Error as e:
+            logging.error(f"Database error in bearish_api: {e}", exc_info=True)
+        except Exception as e:
+            logging.error(f"Unexpected error in bearish_api: {e}", exc_info=True)
         self.send_json(200, {
             "enabled": bool(row["enabled"]) if row else False,
             "mode": "LIVE",

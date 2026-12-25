@@ -20,9 +20,13 @@ def _dcx_http_get_json(url, timeout=25):
             _val = _dcx_js.loads(out)
             _DCX_HTTP_CACHE[url] = (_now, _val)
             return _val
-    except Exception:
+    except (Exception, json.JSONDecodeError) as e:
         if _hit:
+            logging.debug(f"HTTP request failed for {url}, using cached response: {e}")
             return _hit[1]
+        else:
+            logging.error(f"HTTP request failed for {url}: {e}")
+            return None
     req = _dcx_ur.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
         "Accept": "application/json"

@@ -482,8 +482,9 @@ def _certify_new_entry(customer_id, product, size, side, snapshot, transport=Non
                 leverage = int(_try_lv)
                 _set_ok = True
                 break
-            except Exception:
-                continue
+except (ValueError, sqlite3.Error) as e:
+                 logging.warning(f"Leverage update failed for product {product['id']}: {e}")
+                 continue
         if not _set_ok and leverage > 5:
             leverage = 3
     if leverage <= 0:
@@ -684,13 +685,17 @@ def _execute_delta_for_customer(customer_id, payload, transport=None, revalidate
             response["time_in_force"] = "ioc"
             response["max_order_notional_usd"] = entry_limit["max_notional_usd"]
         return response
-    except DeltaError:
-        with auth.db() as c:
-            c.execute("UPDATE tenant_delta_orders SET state='REVIEW',updated_at=? WHERE customer_id=? AND intent_id=?",
-                      (_ts(), customer_id, intent))
-        raise
-    except Exception as exc:
-        with auth.db() as c:
+except DeltaError:
+            with auth.db() as c:
+                c.execute("UPDATE tenant_delta_orders SET state='REVIEW',updated_at=? WHERE customer_id=? AND intent_id=?",
+                          (_ts(), customer_id, intent))
+            raise
+        except Exception as exc:
+            logging.error(f"Unexpected error in delta_tenant: {exc}", exc_info=True)
+            with auth.db() as c:
+                c.execute("UPDATE tenant_delta_orders SET state='ERROR',updated_at=? WHERE customer_id=? AND intent_id=?",
+                          (_ts(), customer_id, intent))
+            return False
             c.execute("UPDATE tenant_delta_orders SET state='UNKNOWN',updated_at=? WHERE customer_id=? AND intent_id=?",
                       (_ts(), customer_id, intent))
         raise DeltaError(503, "Delta order outcome unknown; reconcile before retry") from exc
@@ -709,8 +714,9 @@ def execute_delta_for_customer(customer_id, payload, transport=None):
         _red_chk = bool(_pl_chk.get("reduce_only"))
         if _side_chk == "SELL" and not _red_chk and (_src_chk != "bot2" and not _iid_chk.startswith("BOT2")):
             _pl_chk["reduce_only"] = True
-    except Exception:
-        pass
+except Exception as e:
+         logging.debug(f"Delta tenant execute error for customer {customer_id}: {e}")
+         pass
     customer_id = _entitled(customer_id)
     return _execute_delta_for_customer(customer_id, payload, transport=transport,
                                        revalidate=lambda: _entitled(customer_id))

@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
+import android.util.Log
+
 object BinanceLiveData {
     suspend fun fetchLiveCoins(): List<ExchangeCoin> = withContext(Dispatchers.IO) {
         val raw = ExchangeLiveHttp.getVpsMarketData("binance") ?: return@withContext emptyList<ExchangeCoin>()
@@ -21,6 +23,15 @@ object BinanceLiveData {
                 out.add(ExchangeCoin("BINANCE", sym, p[0], p[1], p[0], null, px, o.optDouble("change_24h", 0.0), o.optDouble("volume", 0.0), sym))
             }
             out
-        } catch (_: Exception) { emptyList<ExchangeCoin>() }
+        } catch (e: IOException) {
+            Log.e("BinanceLiveData", "Network error fetching live coins", e)
+            return@withContext emptyList<ExchangeCoin>()
+        } catch (e: JSONException) {
+            Log.e("BinanceLiveData", "JSON parsing error", e)
+            return@withContext emptyList<ExchangeCoin>()
+        } catch (e: Exception) {
+            Log.e("BinanceLiveData", "Unexpected error", e)
+            return@withContext emptyList<ExchangeCoin>()
+        }
     }
 }

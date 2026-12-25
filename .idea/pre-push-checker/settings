@@ -1,0 +1,3 @@
+disableBuildToolFallback=false
+reviewEnabled=false
+reviewMandatory=true

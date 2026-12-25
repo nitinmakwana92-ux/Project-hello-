@@ -37,8 +37,8 @@ def _cdx_fallback_quote(sym):
             if m:
                 _CDX_TICKER_MEM["map"] = m
                 _CDX_TICKER_MEM["ts"] = now
-        except Exception:
-            pass
+        except Exception as e:
+            logging.debug(f"Failed to fetch ticker for {sym}: {e}")
     key = str(sym or "").upper().replace("/", "").replace("-", "")
     return _CDX_TICKER_MEM["map"].get(key)
 
