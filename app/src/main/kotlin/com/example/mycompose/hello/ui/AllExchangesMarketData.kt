@@ -304,7 +304,7 @@ private suspend fun fetchGiottusPublic(): List<ExchangeCoin> =
 
 suspend fun fetchAdditionalExchangeCoins(): List<ExchangeCoin> {
     return try {
-        com.example.mycompose.hello.exchanges.All46ExchangesRegistry.fetchAll46LiveCoins()
+        com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.fetchAll11IndianLiveCoins()
             .filter { it.price > 0.0 }
             .distinctBy { "${it.exchange}:${it.symbol}" }
     } catch (_: Exception) {

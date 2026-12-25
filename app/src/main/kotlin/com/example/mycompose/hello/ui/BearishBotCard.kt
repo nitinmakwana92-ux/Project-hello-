@@ -77,7 +77,7 @@ fun BearishBotCard(viewModel: TradingViewModel) {
             runCatching {
                 val sess = activeTenantSession(context)
                 if (sess != null) com.example.mycompose.hello.exchanges.ExchangeLiveHttp.setAuth(sess.first, sess.second)
-                val connSet = com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges()
+                val connSet = com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges()
                 if (connSet.isNotEmpty()) connectedExList = connSet.sorted()
                 val exTarget = viewModel.autoTradingExchange.value.trim().lowercase(java.util.Locale.US).replace(" ", "").let { if (it in setOf("deltadia", "deltaindia")) "delta" else it.ifBlank { (connectedExList.firstOrNull() ?: "coindcx").lowercase(java.util.Locale.US) } }
                 val symTarget = if (exTarget == "delta") "BTCUSD" else if (exTarget in setOf("coindcx","binanceindia","wazirx","giottus","zebpay","coinswitch","unocoin","bitbns","buyucoin","mudrex")) "BTC/INR" else "BTC/USDT"

@@ -1105,7 +1105,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     runCatching { val sp = context.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE); com.example.mycompose.hello.exchanges.ExchangeLiveHttp.setAuth(sp.getString("session_token", "") ?: "", sp.getString("device_id", "") ?: "") }
                     LaunchedEffect(activeExchangeKey) {
                         while (true) {
-                            runCatching { com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges() }
+                            runCatching { com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges() }
                             kotlinx.coroutines.delay(1_000L)
                         }
                     }

@@ -3790,7 +3790,7 @@ class TradingViewModel(
                         allTargets.add(if (n.contains("delta")) "delta" else n)
                     }
                     if (prefs.getString("cdc_api_key", "").orEmpty().isNotBlank()) allTargets.add("coindcx")
-                    com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges().forEach { raw ->
+                    com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges().forEach { raw ->
                         val n = raw.trim().lowercase(Locale.US).replace(" ", "")
                         allTargets.add(if (n.contains("delta")) "delta" else n)
                     }
@@ -9024,7 +9024,7 @@ fun startBot() {
                     })
                 }
                 if (prefs.getString("cdc_api_key", "").orEmpty().isNotBlank()) connectedExSet.add("coindcx")
-                com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges().forEach { rawEx ->
+                com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges().forEach { rawEx ->
                     val n = rawEx.trim().lowercase(Locale.US).replace(" ", "")
                     connectedExSet.add(when {
                         n.contains("delta") -> "delta"

@@ -2593,7 +2593,7 @@ suspend fun autoRestoreAllConnectedExchangesOnBoot(
     viewModel: com.example.mycompose.hello.viewmodel.TradingViewModel
 ) {
     val connectedSet = runCatching {
-        com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges()
+        com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges()
     }.getOrDefault(emptySet())
 
     val activeExchanges = ALL_EXCHANGES.filter { ex ->
