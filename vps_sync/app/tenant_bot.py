@@ -1436,6 +1436,18 @@ def _submit(cfg, sig, action, reason, position):
     customer_id = int(cfg.get("customer_id"))
     tenant_orders._assert_customer_entitled(customer_id)
 
+    # STRICT_BOT1_SUBMIT_GUARD_V3: Block BUY if Bot 1 toggle is OFF in DB or Bot 2 owns symbol
+    if str(action).upper() == "BUY":
+        if _bot2_owns_symbol(customer_id, cfg.get("exchange"), cfg.get("symbol")):
+            return None
+        with auth.db() as _c_sub_chk:
+            _sub_on = _c_sub_chk.execute(
+                "SELECT COUNT(*) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=? AND enabled=1 AND execution_enabled=1",
+                (customer_id, str(cfg.get("exchange") or "").lower()),
+            ).fetchone()[0]
+        if int(_sub_on or 0) <= 0:
+            _audit(customer_id, cfg.get("exchange"), cfg.get("symbol"), "BOT1_OFF_BUY_BLOCKED", {"reason": "Bot 1 toggle is OFF"})
+            return None
     # BOT_OWNERSHIP_EXIT_GUARD_V2
     # BUY remains controlled by the normal entry gates. SELL is permitted only
     # when the entire live long is attributable to this customer's NITINBOT fills.
@@ -1590,8 +1602,7 @@ def _process_config(cfg):
         # Never run exit tracking or mutate peak state for a manual/non-bot position.
         is_owner_verified = _bot_owns_live_position(cfg, sig, position)
         if exchange == "coindcx":
-            _sig_reason = str(sig.get("reason") or "")
-            _is_bull = (str(sig.get("action") or "").upper() == "BUY")
+            _sig_act = str(sig.get("action") or "").upper()
             _entry = float((position or {}).get("entry_price") or (position or {}).get("average_cost") or 0.0)
             _qty = float((position or {}).get("quantity") or 0.0)
             _tp_pct = max(0.6, min(100.0, float(cfg.get("profit_target") or cfg.get("take_profit_pct") or 1.0)))
@@ -1604,18 +1615,16 @@ def _process_config(cfg):
                 action = "SELL"
                 reason = exit_reason
                 protective_exit = True
-            else:
+            elif position:
+                return {"status": "hold", "signal": sig, "execution_ready": False, "blocks": ["waiting-bullish-profit"]}
+            elif _sig_act == "BUY":
                 exit_reason = None
                 protective_exit = False
-                if position:
-                    action = "BUY"
-                    reason = "waiting-bullish-profit"
-                else:
-                    action = "BUY" if _is_bull else "BUY"
-                    reason = "signal"
-            ready,reasons=(True,[]) if str(exchange or '').lower()=='coindcx' else _execution_ready(cfg,sig,action=action,position=position,protective_exit=protective_exit)
-            if (not cfg["enabled"] or not cfg["execution_enabled"]) and not protective_exit:
-                return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["Bot OFF: execution disabled"]}
+                action = "BUY"
+                reason = "11-ai-tools-bullish-signal"
+            else:
+                return {"status": "hold", "signal": sig, "execution_ready": False, "blocks": ["Bot 1 strictly LONG-only (non-BUY signal skipped)"]}
+            ready, reasons = _execution_ready(cfg, sig, action=action, position=position, protective_exit=protective_exit)
         else:
             _entry = float((position or {}).get("entry_price") or (position or {}).get("average_cost") or 0.0)
             _qty = float((position or {}).get("quantity") or 0.0)
@@ -1626,10 +1635,19 @@ def _process_config(cfg):
             reason = exit_reason or "signal"
             protective_exit = bool(exit_reason and position is not None)
             ready,reasons = _execution_ready(cfg,sig,action=action,position=position,protective_exit=protective_exit)
-        if str(exchange or "").lower() == "coindcx":
-            ready, reasons = True, []
-            if (not cfg["enabled"] or not cfg["execution_enabled"]) and not protective_exit:
-                return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["Bot OFF: execution disabled"]}
+        # Live DB Bot-1 Toggle Guard (Never place new BUY on CoinDCX or any exchange when Bot 1 is OFF)
+        if not protective_exit:
+            try:
+                with auth.db() as _c_tog:
+                    _on_cnt = _c_tog.execute(
+                        "SELECT COUNT(*) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=? AND enabled=1 AND execution_enabled=1",
+                        (int(cid), str(exchange or "").lower()),
+                    ).fetchone()[0]
+                if int(_on_cnt or 0) <= 0:
+                    return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["Bot 1 OFF in DB: order blocked"]}
+            except Exception:
+                if not cfg.get("enabled") or not cfg.get("execution_enabled"):
+                    return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["Bot 1 OFF: execution disabled"]}
         if action=="HOLD":
             return {"status":"hold","signal":sig,"execution_ready":ready,"blocks":reasons}
         # Long-only bot: SELL means close an owned long, never open a short.
@@ -1645,12 +1663,15 @@ def _process_config(cfg):
         if action=="BUY" and str(exchange).lower() != "coindcx" and _open_position_count(cid) >= int(cfg.get("max_open_positions") or 1):
             return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["max open positions reached"]}
         ai_decision = {"action": action, "confidence": float(sig.get("confidence") or 0.0), "reason": "protective_exit"}
-        _is_coindcx_single = (exchange == "coindcx" and str(sig.get("reason") or "").startswith("Single"))
-        if not protective_exit and not _is_coindcx_single:
-            ai_ok, ai_reason, ai_decision = (True, "AI-BUY-Approved", {"action": action, "confidence": float(sig.get("confidence") or 75.0), "reason": "approved"}) if float(sig.get("confidence") or 0.0) >= 55.0 else _ai_confirm_signal(cfg, sig, action)
+        # Bot 1 MUST pass all 11 AI Tools consensus on every new LONG entry (including CoinDCX)
+        if not protective_exit:
+            _suite_chk = _bot1_pure_ai_eval(sig)
+            if str(_suite_chk.get("action") or "").upper() != "BUY":
+                return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [str(_suite_chk.get("reason") or "Blocked by 11 AI Tools")]}
+            ai_ok, ai_reason, ai_decision = _ai_confirm_signal(cfg, _suite_chk, action)
             if not ai_ok:
-                return {"status": "blocked", "signal": sig, "execution_ready": ready, "blocks": [ai_reason], "ai_decision": ai_decision}
-            reason = reason + " | " + ai_reason
+                return {"status": "blocked", "signal": _suite_chk, "execution_ready": ready, "blocks": [ai_reason], "ai_decision": ai_decision}
+            reason = reason + " | 11-AI-Tools:" + ai_reason
         if exchange == "coindcx" and action == "BUY":
           try:
             _bal_obj = coindcx_native.device_balance(cid)

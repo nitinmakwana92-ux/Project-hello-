@@ -531,10 +531,17 @@ def buy_live_dips(ex_name, min_drop):
                 pass
         elif ex_name == "coindcx":
             try:
+                if not is_exchange_bot2_enabled("coindcx"):
+                    return
                 import coindcx_native as _cdx_b2
-                bals_c = (_cdx_b2.device_balance(CUSTOMER_ID) or {}).get("holdings") or []
                 _db2 = _cdx_b2.device_balance(CUSTOMER_ID) or {}
-                avail_bal = float(_db2.get("free_inr") or 0.0)
+                _fut_inr = float(_db2.get("futures_free_inr") or _db2.get("futures_inr") or 0.0)
+                _spot_inr = float(_db2.get("free_inr") or 0.0)
+                avail_bal = _fut_inr if _fut_inr > 0 else _spot_inr
+                if avail_bal <= 0:
+                    for _h in (_db2.get("holdings") or []):
+                        if str(_h.get("asset") or "").upper() == "INR":
+                            avail_bal += float(_h.get("free") or 0.0)
             except Exception:
                 avail_bal = 0.0
         else:
@@ -567,10 +574,14 @@ def buy_live_dips(ex_name, min_drop):
                     _lows = [float(x.get("low") or x.get("close") or 0) for x in _crows]
                     _vols = [float(x.get("volume") or 1.0) for x in _crows]
                 elif str(ex_name).lower() == "coindcx":
-                    import coindcx_native as _cn_b2
-                    _cx_b2 = _cn_b2.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
-                    time.sleep(0.35)
-                    _crows = [x for x in reversed(_dcx_http_get_json(f"https://public.coindcx.com/market_data/candles?pair=I-{sym.replace('/','_').upper()}&interval=15m&limit=60", timeout=15) or []) if float(x.get("close") or 0) > 0]
+                    time.sleep(0.25)
+                    _base_b2 = sym.split("/")[0].upper()
+                    _crows = []
+                    for _pair_try in (f"B-{_base_b2}_INR", f"I-{_base_b2}_INR", f"B-{_base_b2}_USDT"):
+                        _raw_c = _dcx_http_get_json(f"https://coindcx.com{_pair_try}&interval=15m&limit=60", timeout=12) or []
+                        _crows = [x for x in reversed(_raw_c) if float(x.get("close") or 0) > 0]
+                        if len(_crows) >= 27:
+                            break
                     _closes = [float(x.get("close") or 0) for x in _crows]
                     _highs = [float(x.get("high") or x.get("close") or 0) for x in _crows]
                     _lows = [float(x.get("low") or x.get("close") or 0) for x in _crows]
@@ -669,11 +680,13 @@ def buy_live_dips(ex_name, min_drop):
             else:
                 qty = round(alloc / px, 6)
             if qty <= 0: continue
-            # Pure Bearish Strategy only (no AI guard)
-            if not is_futures_short:
+            # Pure Bearish Strategy only (no AI guard) — strictly SHORT (SELL) on Futures-capable exchanges
+            if not is_exchange_bot2_enabled(ex_name):
+                continue
+            if ex_l not in ("delta", "coindcx"):
                 continue
             entry_side = "SELL"
-            tag = "BOT2SHORT" if is_futures_short else "BOT2DIP"
+            tag = "BOT2SHORT"
             oid = f"{tag}-{CUSTOMER_ID}-{int(time.time())}-{abs(hash(sym))%10000}"
             try:
                 res = submit_real_order(ex_name, sym, entry_side, qty, oid, reduce_only=False) or {}
