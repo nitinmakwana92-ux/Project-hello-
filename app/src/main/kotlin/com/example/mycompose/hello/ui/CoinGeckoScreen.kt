@@ -3293,7 +3293,7 @@ fun MarketHeader(
 private suspend fun fetchAllExchangeCoinRows(): List<CoinGeckoCoin> =
     withContext(Dispatchers.IO) {
         try {
-            val connectedSet = com.example.mycompose.hello.exchanges.All46ExchangesRegistry.getConnectedApiExchanges()
+            val connectedSet = com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.getConnectedApiExchanges()
             val all46 = fetchAdditionalExchangeCoins().take(0)
             val rows = if (connectedSet.isNotEmpty()) all46.filter { it.exchange.uppercase(java.util.Locale.US) in connectedSet } else all46
             rows.filter{it.price>0.0 && it.baseAsset.isNotBlank()}
