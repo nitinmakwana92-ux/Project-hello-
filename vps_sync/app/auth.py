@@ -89,8 +89,7 @@ def db():
         try:
             yield conn
             conn.execute("RELEASE SAVEPOINT nested_db")
-        except Exception as e:
-            logging.error(f"Database savepoint error: {e}", exc_info=True)
+        except BaseException:
             conn.execute("ROLLBACK TO SAVEPOINT nested_db")
             conn.execute("RELEASE SAVEPOINT nested_db")
             raise
@@ -109,7 +108,6 @@ def db():
 
 
 def init_db():
-    logging.info("Initializing database schema...")
     with db() as conn:
         conn.executescript(
             """
@@ -205,12 +203,10 @@ def _secret_hash(value: str) -> str:
 
 def create_customer(username: str, password: str):
     username = username.strip().lower()
-    
+
     if not username:
         raise ValueError("Username is required")
-    
-    logging.debug(f"Creating customer with username: {username}")
-    
+
     salt, password_hash = create_password_hash(password)
     ts = now()
 
@@ -229,9 +225,7 @@ def create_customer(username: str, password: str):
 def create_license(expires_at: int, customer_id: int | None = None):
     if expires_at <= now():
         raise ValueError("License expiry must be in the future")
-    
-    logging.debug(f"Creating license for customer_id: {customer_id}")
-    
+
     license_key = "NITIN-" + secrets.token_urlsafe(24)
     license_hash = _secret_hash(license_key)
 
@@ -251,7 +245,6 @@ def create_license(expires_at: int, customer_id: int | None = None):
 
 
 def attach_license(customer_id: int, license_key: str):
-    logging.debug(f"Attaching license {license_key} to customer_id: {customer_id}")
     license_hash = _secret_hash(license_key.strip())
 
     with db() as conn:
@@ -292,16 +285,15 @@ def authenticate(username: str, password: str, device_id: str):
     if not username or not password or not device_id:
         return None
 
-    try:
-        with db() as conn:
-            customer = conn.execute(
-                """
-                SELECT *
-                FROM customers
-                WHERE username = ? AND active = 1
-                """,
-                (username,),
-            ).fetchone()
+    with db() as conn:
+        customer = conn.execute(
+            """
+            SELECT *
+            FROM customers
+            WHERE username = ? AND active = 1
+            """,
+            (username,),
+        ).fetchone()
 
         if customer is None:
             return None
@@ -313,18 +305,17 @@ def authenticate(username: str, password: str, device_id: str):
         ):
             return None
 
-license_row = conn.execute(
-             """
-             SELECT *
-             FROM licenses
-             WHERE customer_id = ?
-               AND active = 1
-             ORDER BY expires_at DESC
-             LIMIT 1
-             """,
-             (customer["id"],),
-         ).fetchone()
-         logging.debug(f"Fetched license row for customer_id: {customer['id']}")
+        license_row = conn.execute(
+            """
+            SELECT *
+            FROM licenses
+            WHERE customer_id = ?
+              AND active = 1
+            ORDER BY expires_at DESC
+            LIMIT 1
+            """,
+            (customer["id"],),
+        ).fetchone()
 
         if license_row is None or license_row["expires_at"] <= now():
             return None
@@ -393,8 +384,6 @@ license_row = conn.execute(
 def authenticate_session(token: str, device_id: str | None = None):
     if not token:
         return None
-    
-    logging.debug(f"Authenticating session for token: {token}")
 
     token_hash = _secret_hash(token)
 
@@ -470,9 +459,7 @@ def authenticate_session(token: str, device_id: str | None = None):
 def revoke_session(token: str):
     if not token:
         return False
-    
-    logging.debug(f"Revoking session token: {token}")
-    
+
     with db() as conn:
         cur = conn.execute(
             """
@@ -486,7 +473,6 @@ def revoke_session(token: str):
 
 
 def revoke_customer_sessions(customer_id: int):
-    logging.debug(f"Revoking all sessions for customer_id: {customer_id}")
     with db() as conn:
         conn.execute(
             """
@@ -499,7 +485,6 @@ def revoke_customer_sessions(customer_id: int):
 
 
 def set_customer_active(customer_id: int, active: bool):
-    logging.debug(f"Setting customer_id {customer_id} active status to {active}")
     with db() as conn:
         conn.execute(
             """

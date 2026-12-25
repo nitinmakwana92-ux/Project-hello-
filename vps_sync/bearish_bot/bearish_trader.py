@@ -43,8 +43,7 @@ def _bot1_owns_symbol(cid, ex_name, sym):
                 (int(cid), str(ex_name or "").strip().lower(), str(sym or "").strip())
             ).fetchone()
             return r is not None
-    except (sqlite3.Error, Exception) as e:
-        logging.error(f"_bot1_owns_symbol error: {e}", exc_info=True)
+    except Exception:
         return False
 
 def _all_active_customers():
@@ -53,8 +52,7 @@ def _all_active_customers():
             rows = ac.execute("SELECT DISTINCT customer_id FROM tenant_exchange_accounts WHERE enabled=1").fetchall()
             cids = [int(r[0]) for r in rows if r and r[0] is not None]
             return cids or [4]
-    except (sqlite3.Error, Exception) as e:
-        logging.error(f"_all_active_customers error: {e}", exc_info=True)
+    except Exception:
         return [4]
 
 def init_db():
