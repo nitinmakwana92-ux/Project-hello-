@@ -91,7 +91,7 @@ fun AppPullToRefreshBox(
     LaunchedEffect(refreshing) {
         if (refreshing) {
             onRefresh()
-            Toast.makeText(ctx, "🔄 Refreshing entire app • Live exchange data...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "ðŸ”„ Refreshing entire app â€¢ Live exchange data...", Toast.LENGTH_SHORT).show()
             kotlinx.coroutines.delay(1_000L)
             refreshing = false
             pullPx = 0f
@@ -197,7 +197,7 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
             containerColor = Color(0xFF101828),
             title = {
                 Text(
-                    "🚀 New Update Available ($updateVer)",
+                    "ðŸš€ New Update Available ($updateVer)",
                     color = Color(0xFF00E676),
                     fontWeight = FontWeight.Bold
                 )
@@ -222,7 +222,7 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
                 ) {
-                    Text("UPDATE NOW ⬇️", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("UPDATE NOW â¬‡ï¸", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -236,7 +236,7 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("🧞 Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
+                    title = { Text("ðŸ§ž Pro Nitin Makwana", fontWeight = FontWeight.Bold) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
                 if (updateUrl != null) {
@@ -253,8 +253,8 @@ fun TradingDashboard(viewModel: TradingViewModel = viewModel()) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("🚀 New Update v$updateVer Available", color = Color.Black, fontWeight = FontWeight.Bold)
-                            Text("UPDATE NOW →", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                            Text("ðŸš€ New Update v$updateVer Available", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("UPDATE NOW â†’", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -319,8 +319,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val _topUrlStr = "https://" + "bot." + "nitinalgo.com" + "/v1/trading/orders?exchange=" + java.net.URLEncoder.encode(_topExNorm, "UTF-8")
                         val conn = (java.net.URL(_topUrlStr).openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "GET"
-                            connectTimeout = 20000
-                            readTimeout = 25000
+                            connectTimeout = 4000
+                            readTimeout = 4500
                             setRequestProperty("Accept", "application/json")
                             setRequestProperty("Authorization", "Bearer $token")
                             if (devId.isNotBlank()) setRequestProperty("X-Device-Id", devId)
@@ -375,8 +375,8 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         for (exId in exchangesToQuery) {
                             val balConn = (java.net.URL("https", "bot." + "nitinalgo.com", "/v1/trading/balances?exchange=" + java.net.URLEncoder.encode(exId, "UTF-8")).openConnection() as java.net.HttpURLConnection).apply {
                                 requestMethod = "GET"
-                                connectTimeout = 20000
-                                readTimeout = 25000
+                                connectTimeout = 4000
+                                readTimeout = 4500
                                 setRequestProperty("Accept", "application/json")
                                 setRequestProperty("Authorization", "Bearer $token")
                                 if (devId.isNotBlank()) setRequestProperty("X-Device-Id", devId)
@@ -530,7 +530,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             val isInrExchange = activeExKey in setOf(
                 "coindcx", "wazirx", "giottus", "zebpay", "coinswitch", "bitbns", "buyucoin", "mudrex", "unocoin"
             )
-            val currencySymbol = if (isInrExchange) "₹" else "$"
+            val currencySymbol = if (isInrExchange) "â‚¹" else "$"
             val localPortVal = viewModel.portfolioValue.collectAsState().value
             val pval = if (localPortVal > 0.0) localPortVal else (vpsWalletBalance ?: 0.0)
             Card(
@@ -545,17 +545,17 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("🏦 Portfolio", fontSize = 14.sp, color = Color.Gray)
+                            Text("ðŸ¦ Portfolio", fontSize = 14.sp, color = Color.Gray)
                             if (isRunning || isBearishRunning) {
                                 Text(
-                                    "● AUTO BOT • LIVE • RUNNING",
+                                    "â— AUTO BOT â€¢ LIVE â€¢ RUNNING",
                                     color = Color(0xFF00E676),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             } else {
                                 Text(
-                                    "○ AUTO BOT • OFF",
+                                    "â—‹ AUTO BOT â€¢ OFF",
                                     color = Color.Gray,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
@@ -645,7 +645,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text("Order Mode", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
-                    "🔴 REAL • LIVE EXCHANGE ORDERS",
+                    "ðŸ”´ REAL â€¢ LIVE EXCHANGE ORDERS",
                     color = Color(0xFFFF5252),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -671,7 +671,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     leadingIcon = {
                         val exCur = viewModel.autoTradingExchange.collectAsState().value.lowercase(java.util.Locale.US)
                         val isInr = exCur in setOf("coindcx", "wazirx", "giottus", "zebpay", "coinswitch", "bitbns", "buyucoin", "mudrex", "unocoin")
-                        Text(if (isInr) "₹" else "$", fontWeight = FontWeight.Bold)
+                        Text(if (isInr) "â‚¹" else "$", fontWeight = FontWeight.Bold)
                     },
                     placeholder = { Text("500.00", fontSize = 13.sp) },
                     singleLine = true,
@@ -696,7 +696,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                     )
                     Text(
                         if (amountInr != null)
-                            "LIVE INR  ₹${String.format(Locale.US, "%.2f", amountInr)}"
+                            "LIVE INR  â‚¹${String.format(Locale.US, "%.2f", amountInr)}"
                         else
                             "LIVE INR  --",
                         color = Color(0xFF00E676),
@@ -707,16 +707,16 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
 
                 Text(
                     if (usdInrRate != null)
-                        "USD/INR live rate: ₹${String.format(Locale.US, "%.2f", usdInrRate)}"
+                        "USD/INR live rate: â‚¹${String.format(Locale.US, "%.2f", usdInrRate)}"
                     else
-                        "USD/INR live rate: loading…",
+                        "USD/INR live rate: loadingâ€¦",
                     color = Color.Gray,
                     fontSize = 9.sp,
                     modifier = Modifier.padding(top = 2.dp)
                 )
 
                 Text(
-                    "⚠️ REAL uses the selected exchange API + trading permission.",
+                    "âš ï¸ REAL uses the selected exchange API + trading permission.",
                     color = Color(0xFFFFB74D),
                     fontSize = 9.sp,
                     modifier = Modifier.padding(top = 3.dp)
@@ -746,7 +746,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         }
         val effectiveVpsOnline = (vpsHealthy == true) || liveDomainHealthy
         Text(
-            text = if (effectiveVpsOnline) "🟢 VPS • ONLINE (24x7)" else "🟠 VPS • RECONNECTING",
+            text = if (effectiveVpsOnline) "ðŸŸ¢ VPS â€¢ ONLINE (24x7)" else "ðŸŸ  VPS â€¢ RECONNECTING",
             color = if (effectiveVpsOnline) Color(0xFF00E676) else Color(0xFFFFB74D),
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
@@ -756,11 +756,11 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         Text(
             text = when {
                 androidManagerConfigured && androidManagerHeartbeatFresh ->
-                    "🟢 VPS ENGINE STATUS • LIVE EXCHANGE EXECUTION VERIFIED"
+                    "ðŸŸ¢ VPS ENGINE STATUS â€¢ LIVE EXCHANGE EXECUTION VERIFIED"
                 androidManagerConfigured ->
-                    "🟢 VPS 24x7 CLOUD ENGINE • 0% PHONE BATTERY"
+                    "ðŸŸ¢ VPS 24x7 CLOUD ENGINE â€¢ 0% PHONE BATTERY"
                 else ->
-                    "⚪ ANDROID MANAGER • NOT CONFIGURED"
+                    "âšª ANDROID MANAGER â€¢ NOT CONFIGURED"
             },
             color = if (androidManagerConfigured && androidManagerHeartbeatFresh)
                 Color(0xFF00E676) else Color(0xFFFFB74D),
@@ -777,7 +777,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
             Row(modifier = Modifier.padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Auto Trading Bot", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(text = if (isRunning) "🟢 Running • ${strategy.name} • multi-coin live scanner" else "⚪ Stopped", color = if (isRunning) Color(0xFF00E676) else Color.Gray)
+                    Text(text = if (isRunning) "ðŸŸ¢ Running â€¢ ${strategy.name} â€¢ multi-coin live scanner" else "âšª Stopped", color = if (isRunning) Color(0xFF00E676) else Color.Gray)
                     val hasVps = vpsConnectedExchanges.isNotEmpty()
                     var vpsLiveAct by remember { mutableStateOf("") }
                     var vpsLiveConf by remember { mutableStateOf(0.0) }
@@ -814,23 +814,23 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         else -> listOf(vpsLiveAct, actual?.signal ?: "", pipeline.signal).firstOrNull { it.isNotBlank() && it != "HOLD" } ?: vpsLiveAct.ifBlank { "HOLD" }
                     }
                     val rawScanText = if (hasVps && isRunning) {
-                        "🟢 VPS 24x7 SCANNER • ${activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "COINDCX" }} (All Old & New Coins)"
+                        "ðŸŸ¢ VPS 24x7 SCANNER â€¢ ${activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "COINDCX" }} (All Old & New Coins)"
                     } else if (isRunning) {
                         (serviceSignal?.scanner ?: pipeline.indicatorStatus.ifBlank { scanner })
                     } else scanner
                     val cleanScanText = if (rawScanText.contains("PUBLIC BTCUSD", ignoreCase = true) && isRunning) {
-                        "LIVE CONNECTED EXCHANGE • Multi-coin AI scanner active"
+                        "LIVE CONNECTED EXCHANGE â€¢ Multi-coin AI scanner active"
                     } else rawScanText
-                    val rawOrderText = if (vpsLiveConf > 0.0) "✅ VPS LIVE CONNECTED" else (actual?.orderStatus ?: pipeline.orderStatus)
+                    val rawOrderText = if (vpsLiveConf > 0.0) "âœ… VPS LIVE CONNECTED" else (actual?.orderStatus ?: pipeline.orderStatus)
                     val cleanOrderText = rawOrderText.takeIf { it.isNotBlank() && !it.contains("PUBLIC", ignoreCase = true) }
-                        ?: if (isRunning) "✅ BOT ACTIVE • ${activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "LIVE" }} scanning" else "⏸️ BOT STOPPED • Profit SELL active" 
+                        ?: if (isRunning) "âœ… BOT ACTIVE â€¢ ${activeExchangeKey.uppercase(java.util.Locale.US).ifBlank { "LIVE" }} scanning" else "â¸ï¸ BOT STOPPED â€¢ Profit SELL active" 
                     Text(
                         cleanScanText,
                         color = Color.Gray, fontSize = 11.sp
                     )
                     Text(
-                        if (!isRunning) "Signal: OFF • Bot stopped"
-                        else "Signal: $shownSignal • Confidence ${String.format(Locale.US, "%.0f%%", liveConf)} • $cleanOrderText",
+                        if (!isRunning) "Signal: OFF â€¢ Bot stopped"
+                        else "Signal: $shownSignal â€¢ Confidence ${String.format(Locale.US, "%.0f%%", liveConf)} â€¢ $cleanOrderText",
                         color = Color(0xFFB8B8C2), fontSize = 11.sp
                     )
                 }
@@ -1002,7 +1002,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("⏳ LIVE $pendingExLabel Pending Orders", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("â³ LIVE $pendingExLabel Pending Orders", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text("${filteredPendingOrders.size}", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -1012,9 +1012,9 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${o.symbol} • ${o.side} • ${o.state.uppercase(Locale.US)}", fontWeight = FontWeight.SemiBold)
+                                Text("${o.symbol} â€¢ ${o.side} â€¢ ${o.state.uppercase(Locale.US)}", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "Qty ${String.format(Locale.US, "%.4f", o.quantity)} • Unfilled ${String.format(Locale.US, "%.4f", o.unfilledQuantity)} • Order ${o.orderId}",
+                                    "Qty ${String.format(Locale.US, "%.4f", o.quantity)} â€¢ Unfilled ${String.format(Locale.US, "%.4f", o.unfilledQuantity)} â€¢ Order ${o.orderId}",
                                     color = Color.Gray,
                                     fontSize = 11.sp
                                 )
@@ -1032,7 +1032,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Text("+ ${filteredPendingOrders.size - 50} more pending orders", color = Color.Gray, fontSize = 11.sp)
                     }
                     Text(
-                        "LIVE exchange data • visible whether bot is ON or OFF",
+                        "LIVE exchange data â€¢ visible whether bot is ON or OFF",
                         color = Color.Gray,
                         fontSize = 10.sp
                     )
@@ -1047,7 +1047,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("📈 Equity Curve", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("ðŸ“ˆ Equity Curve", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     val eq = equityHistory
                     val cur = eq.lastOrNull() ?: viewModel.portfolioValue.collectAsState().value
                     val first = eq.firstOrNull() ?: cur
@@ -1158,12 +1158,12 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Positions • EXCHANGE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Positions â€¢ EXCHANGE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text("${filteredPositions.size}", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(5.dp))
 
-                    val deltaDisplayStatus = "CONNECTED • Live exchange sync active"
+                    val deltaDisplayStatus = "CONNECTED â€¢ Live exchange sync active"
 
                     Text(
                         deltaDisplayStatus,
@@ -1257,7 +1257,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                             }
                                             Spacer(Modifier.height(2.dp))
                                             val sideBg = if (isShort) Color(0xFFFF5252) else Color(0xFF00E676)
-                                            val levBadge = if (posLev > 1.0) " • ${posLev.toInt()}x" else ""
+                                            val levBadge = if (posLev > 1.0) " â€¢ ${posLev.toInt()}x" else ""
                                             Surface(color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
                                                 Text(
                                                     (if (isShort) "SHORT" else "LONG") + levBadge,
@@ -1300,7 +1300,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 Spacer(Modifier.height(4.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = { chartTrade = BotTrade(p.symbol, p.side, p.entryPrice, p.markPrice, p.quantity, p.unrealizedPnl, "OPEN", "LIVE", p.exchange.ifBlank { ordExLabel }) }, shape = RoundedCornerShape(5.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.weight(1f).height(24.dp)) {
-                                        Text("📈 Live Chart", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
+                                        Text("ðŸ“ˆ Live Chart", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
                                     }
                                     Button(onClick = { viewModel.manualSellPosition(p.symbol, p.quantity, p.markPrice, p.exchange) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252)), shape = RoundedCornerShape(5.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.weight(1f).height(24.dp)) {
                                         Text("SELL NOW", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -1316,7 +1316,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Text("No live $ordExLabel positions open", color = Color.Gray, fontSize = 10.sp)
                     }
                     Text(
-                        "LIVE exchange data • Auto TP/SL & manual SELL active",
+                        "LIVE exchange data â€¢ Auto TP/SL & manual SELL active",
                         color = Color.Gray,
                         fontSize = 10.sp
                     )
@@ -1332,7 +1332,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val exQ = if (selectedExId in setOf("delta","deltaindia","deltadia")) "delta" else selectedExId
                         val h = listOf("bot","nitinalgo","com").joinToString(".")
                         val u = if (vpsConnectedExchanges.size > 1) java.net.URL("https", h, "/v1/trading/orders") else java.net.URL("https", h, "/v1/trading/orders?exchange=${java.net.URLEncoder.encode(exQ,"UTF-8")}")
-                        val c = (u.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 20000; readTimeout = 25000; setRequestProperty("Authorization","Bearer ${sess.first}"); setRequestProperty("X-Device-ID",sess.second) }
+                        val c = (u.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 4000; readTimeout = 4500; setRequestProperty("Authorization","Bearer ${sess.first}"); setRequestProperty("X-Device-ID",sess.second) }
                         if (c.responseCode in 200..299) {
                             val arr = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("orders") ?: org.json.JSONArray()
                             liveBotOrders = (0 until minOf(arr.length(), 20)).mapNotNull { k ->
@@ -1606,13 +1606,13 @@ private fun LiveChatDialog(
     val messages = remember {
         mutableStateListOf(
             "Algo Bot: ${trade.symbol.uppercase(Locale.US)} is being monitored live.",
-            "Status: ${trade.status.uppercase(Locale.US)} • ${trade.type.uppercase(Locale.US)}"
+            "Status: ${trade.status.uppercase(Locale.US)} â€¢ ${trade.type.uppercase(Locale.US)}"
         )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("💬 Live Chat • ${trade.symbol.uppercase(Locale.US)}") },
+        title = { Text("ðŸ’¬ Live Chat â€¢ ${trade.symbol.uppercase(Locale.US)}") },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -1669,7 +1669,7 @@ private fun UnusedOldChartDialog(
     var slPctState by remember { mutableStateOf(3.0) }
     var chartTick by remember { mutableStateOf(0) }
     var candles by remember { mutableStateOf<List<List<Double>>>(emptyList()) }
-    val ccySign = if (trade.symbol.uppercase(Locale.US).endsWith("INR")) "₹" else "$"
+    val ccySign = if (trade.symbol.uppercase(Locale.US).endsWith("INR")) "â‚¹" else "$"
 
     LaunchedEffect(trade.symbol, trade.exchange) {
         while (true) {
@@ -1750,7 +1750,7 @@ private fun UnusedOldChartDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("📈 ${trade.exchange.ifBlank { "LIVE" }} • ${trade.symbol.uppercase(Locale.US)}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("ðŸ“ˆ ${trade.exchange.ifBlank { "LIVE" }} â€¢ ${trade.symbol.uppercase(Locale.US)}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text("${if (livePnl >= 0.0) "+" else ""}$ccySign${String.format(Locale.US, "%.4f", livePnl)} (${String.format(Locale.US, "%+.2f%%", livePnlPct)})",
                     color = if (livePnl >= 0.0) Color(0xFF00E676) else Color(0xFFFF5252), fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
@@ -1866,10 +1866,10 @@ private fun UnusedOldChartDialog(
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                 ) {
-                    Text("📊 Open in TradingView App / Chart", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
+                    Text("ðŸ“Š Open in TradingView App / Chart", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00E5FF))
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("LIVE ${trade.exchange.ifBlank { "Exchange" }} • TradingView Pro Chart • Live Mark & TP/SL", color = Color.Gray, fontSize = 10.sp)
+                Text("LIVE ${trade.exchange.ifBlank { "Exchange" }} â€¢ TradingView Pro Chart â€¢ Live Mark & TP/SL", color = Color.Gray, fontSize = 10.sp)
             }
         },
         confirmButton = {
@@ -1930,12 +1930,12 @@ private fun TpSlScreenshotDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("+ TP/SL • ${trade.symbol.uppercase(Locale.US)}")
+            Text("+ TP/SL â€¢ ${trade.symbol.uppercase(Locale.US)}")
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Position: ${trade.type.uppercase(Locale.US)} • ${trade.status.uppercase(Locale.US)}",
+                    "Position: ${trade.type.uppercase(Locale.US)} â€¢ ${trade.status.uppercase(Locale.US)}",
                     color = Color.Gray,
                     fontSize = 12.sp
                 )
@@ -1957,7 +1957,7 @@ private fun TpSlScreenshotDialog(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "📸 Screenshot captures the current Algo Bot screen.",
+                    "ðŸ“¸ Screenshot captures the current Algo Bot screen.",
                     color = Color(0xFFFFB74D),
                     fontSize = 11.sp
                 )
@@ -1965,7 +1965,7 @@ private fun TpSlScreenshotDialog(
         },
         confirmButton = {
             Button(onClick = { saveScreenshot() }) {
-                Text("📸 Screenshot")
+                Text("ðŸ“¸ Screenshot")
             }
         },
         dismissButton = {

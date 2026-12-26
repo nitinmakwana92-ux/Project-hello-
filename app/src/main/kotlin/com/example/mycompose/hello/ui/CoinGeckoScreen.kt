@@ -3562,7 +3562,7 @@ fun CoinGeckoMarketScreen(
                         }
                     }
                 } else {
-                    error = "Live market data unavailable. Retry."
+                    val indCoins = runCatching { com.example.mycompose.hello.exchanges.Indian11ExchangesRegistry.fetchAll11IndianLiveCoins() }.getOrDefault(emptyList()); if (indCoins.isNotEmpty()) { coins = indCoins.map { ec -> CoinGeckoCoin(id = ec.symbol.lowercase(), symbol = ec.symbol.substringBefore("/"), name = ec.exchange + " • " + ec.symbol, image = "", currentPrice = ec.price, priceChange24h = ec.change24h, totalVolume = ec.volume, source = ec.exchange, exchangeSymbol = ec.symbol) }; error = null } else { error = "Live market data unavailable. Retry." }
                 }
 
             } catch (_: Exception) {

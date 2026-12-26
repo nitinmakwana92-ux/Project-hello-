@@ -3604,7 +3604,7 @@ class TradingViewModel(
                     }
                 }
                 val allSavedEx = ep.getString("selected_exchange", "").orEmpty()
-    val candidates = listOf(savedName, prefs.getString("auto_exchange", "").orEmpty(), allSavedEx, "DeltaIndia", "CoinDCX", "Binance", "WazirX", "Giottus", "Bybit", "OKX", "Bitget", "MEXC", "KuCoin", "GateIO", "HTX", "Kraken", "CryptoCom", "Bitfinex").filter { it.isNotBlank() }.distinct()
+    val candidates = listOf(savedName, prefs.getString("auto_exchange", "").orEmpty(), allSavedEx, "CoinDCX", "DeltaIndia", "BinanceIndia", "CoinSwitch", "ZebPay", "Mudrex", "Giottus", "WazirX", "Unocoin", "BuyUcoin").filter { it.isNotBlank() }.distinct()
                 val exchange = if (savedName.isNotBlank()) savedName else (candidates.firstOrNull { loadRouterCredentials(it) != null } ?: "")
                 if(exchange.isBlank()) return@launch
                 withContext(Dispatchers.Main) {
@@ -3617,7 +3617,7 @@ class TradingViewModel(
                 val c=loadRouterCredentials(exchange) ?: return@launch
                 var b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 if(!b.success){
-                    kotlinx.coroutines.delay(60_000L)
+                    kotlinx.coroutines.delay(1_000L)
                     b=ProfessionalExchangeRouter.readBalance(exchange,c)
                 }
                 if(b.success){
@@ -3760,7 +3760,7 @@ class TradingViewModel(
                 }catch(e:Exception){
                     Log.w("LIVE_BALANCE","Unified refresh failed: ${e.message}")
                 }
-                delay(30_000L)
+                delay(1_000L)
             }
         }
     }
@@ -4082,7 +4082,7 @@ class TradingViewModel(
                     if (com.example.mycompose.hello.ui.activeTenantSession(getApplication<Application>()) != null) {
                         refreshLiveDeltaPositions()
                         _pipelineStatus.value = "❄️ COOL CLOUD MODE • VPS 24/7 Bot Active (${autoExchangeName.value})"
-                        delay(10_000L)
+                        delay(1_000L)
                         continue
                     }
                     reconcilePendingRealOrders()
@@ -7097,7 +7097,7 @@ private fun startPriceTicker(){
 private fun startEquityRecorder(){
     viewModelScope.launch{
         while(isActive){
-            delay(30_000L)
+            delay(1_000L)
             val value=_realBalance.value?:_portfolioValue.value
             val list=_equityHistory.value.toMutableList()
             list.add(value)
@@ -7110,7 +7110,7 @@ private fun startEquityRecorder(){
 private fun startCoinDCXPoller(){
     viewModelScope.launch{
         while(isActive){
-            delay(30_000L)
+            delay(1_000L)
             // Never overwrite the selected Delta LIVE account value with
             // CoinDCX's legacy balance endpoint.
             if(_isConnected.value && autoExchangeName.value.equals("CoinDCX",true)) {
