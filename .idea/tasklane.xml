@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="Tasklane">
+    <states>
+      <state id="s-todo" name="ToDo" default="true" trigger="@todo" />
+      <state id="s-doing" name="Doing" trigger="@doing" />
+      <state id="s-done" name="Done" grouping="BY_DATE" anchor="COMPLETED" terminal="true" trigger="@done" />
+    </states>
+    <priorities>
+      <priority id="p-low" name="Low" colorLight="6C8EBF" colorDark="7FA8CC" trigger="!" />
+      <priority id="p-normal" name="Normal" colorLight="B0700F" colorDark="DBA646" trigger="!!" default="true" />
+      <priority id="p-high" name="High" colorLight="B3392C" colorDark="E2705F" trigger="!!!" />
+    </priorities>
+  </component>
+</project>

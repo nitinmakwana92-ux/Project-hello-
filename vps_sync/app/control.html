@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Bot Control</title>
+<style>
+body{background:#1a1a1a;color:#fff;font-family:sans-serif;padding:20px}
+.card{background:#2a2a2a;border:1px solid #fff;border-radius:12px;padding:16px;margin:12px 0}
+.t{font-size:18px;font-weight:bold}
+.s{font-size:12px;color:#aaa;margin-top:4px}
+.b{padding:10px 22px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;font-size:15px;font-weight:bold;cursor:pointer;margin:5px}
+.b.on{background:#ff5252;border-color:#ff5252}
+.b.g.on{background:#00c853;border-color:#00c853}
+.val{font-size:24px;font-weight:bold;color:#00ff88;text-align:right}
+input{width:100%}
+</style>
+</head>
+<body>
+<h2>Dual Bot Control</h2>
+<div class=card><div class=t>BULLISH BOT</div>
+<div class=s>Buy Long - Pump = Profit</div>
+<div class=s id=bs>...</div>
+<button class="b g" id=bu onclick="tog(1)">OFF</button></div>
+<div class=card><div class=t>BEARISH BOT</div>
+<div class=s>Short Sell - Dump = Profit</div>
+<div class=s id=rs>...</div>
+<button class=b id=be onclick="tog(0)">OFF</button></div>
+<div class=card><div class=t>SELL Profit Target</div>
+<div class=val id=ptv>20%</div>
+<input type=range min=1 max=100 value=20 id=pt oninput="upd(this.value)">
+<div class=s>Only profit SELL target</div></div>
+<script>
+async function tog(m){
+await fetch("/api/toggle?mode="+(m?"bull":"bear"),{method:"POST"});
+chk()}
+async function upd(v){
+await fetch("/api/profit?target="+v);
+ptv.textContent=v+"%"}
+async function chk(){
+const r=await(await fetch("/api/status")).json();
+be.textContent=r.bear?"ON":"OFF";
+be.classList.toggle("on",!!r.bear);
+rs.textContent=r.bear?"Running":"Stopped";
+bu.textContent=r.bull?"ON":"OFF";
+bu.classList.toggle("on",!!r.bull);
+bs.textContent=r.bull?"Running":"Stopped";
+pt.value=r.pt||20;
+ptv.textContent=(r.pt||20)+"%"}
+chk();
+setInterval(chk,8000)
+</script>
+</body>
+</html>
