@@ -210,9 +210,11 @@ def submit_real_order(ex_name, sym, side, qty, oid, reduce_only=False):
             {"symbol": sym, "side": side.upper(), "order_type": "market", "size": contracts, "reduce_only": bool(reduce_only), "intent_id": oid, "source": "bot2"},
         )
     if ex_l == "coindcx":
+        _b_sub = str(sym).split("/")[0].replace("B-", "").split("_")[0].upper()
+        _fut_sym = f"B-{_b_sub}_INR"
         return tenant_orders.execute_spot_for_customer(
             CUSTOMER_ID,
-            {"exchange": "coindcx", "symbol": sym, "action": side.upper(), "side": side.upper(), "order_type": "market", "quantity": float(qty), "reduce_only": bool(reduce_only), "intent_id": oid, "source": "bot2"},
+            {"exchange": "coindcx", "symbol": _fut_sym, "action": side.upper(), "side": side.upper(), "order_type": "market", "quantity": float(qty), "reduce_only": bool(reduce_only), "intent_id": oid, "source": "bot2"},
         )
     return tenant_orders.execute_spot_for_customer(
         CUSTOMER_ID,
