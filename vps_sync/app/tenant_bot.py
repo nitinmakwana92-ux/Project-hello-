@@ -839,7 +839,7 @@ def upsert_config(token, device, payload):
         )
     with auth.db() as c2:
         _inr_set = "('coindcx','wazirx','zebpay','coinswitch','giottus','bitbns','buyucoin','mudrex','unocoin')"
-        _q_inr_safe = float(trade_quote) if float(trade_quote) >= 105.0 else 125.0
+        _q_inr_safe = float(trade_quote) if float(trade_quote) >= 500.0 else 500.0
         _q_usd_safe = float(trade_quote) if float(trade_quote) <= 50.0 else 2.0
         c2.execute(
             f"UPDATE tenant_bot_configs SET enabled=?, execution_enabled=?, trade_quote=CASE WHEN LOWER(exchange) IN {_inr_set} THEN ? ELSE ? END, profit_target=?, take_profit_pct=?, updated_at=? WHERE customer_id=?",
@@ -1378,7 +1378,7 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
             free_quote, quote_asset = _free_quote_balance(cfg, signal_data)
             # No percentage-based balance reserve. Check actual exchange free funds.
             spendable_quote = free_quote
-            min_floor = 105.0 if (cfg["exchange"] == "coindcx" and quote_asset == "INR") else (7.6 if (cfg["exchange"] == "coindcx" and quote_asset == "USDT") else (50.0 if quote_asset == "INR" else 0.35))
+            min_floor = 500.0 if quote_asset == "INR" else (7.6 if (cfg["exchange"] == "coindcx" and quote_asset == "USDT") else 0.35)
             if spendable_quote + 1e-12 < min_floor:
                 reasons.append(f"available {quote_asset} balance is below minimum order floor")
             elif spendable_quote + 1e-12 < float(cfg["trade_quote"]):
@@ -1402,32 +1402,10 @@ def _exit_reason(cfg, position, price, state):
     entry=float(position.get("entry_price") or 0)
     if entry <= 0 or price <= 0:
         return None
-    if cfg["exchange"] == "delta":
-        liq=float(position.get("liquidation_price") or 0.0)
-        if liq > 0:
-            distance=((price-liq)/price*100.0) if float(position.get("signed_size") or 0)>0 else ((liq-price)/price*100.0)
-            if distance <= float(cfg.get("min_liquidation_distance_pct") or 10):
-                return "liquidation-risk"
-    peak=max(float((state or {}).get("peak_price") or 0), price)
-    _write_state(cfg["customer_id"],cfg["exchange"],cfg["symbol"],peak_price=peak)
-    if price <= entry * (1.0 - float(cfg.get("stop_loss_pct") or 5.0) / 100.0):
-        return "stop-loss"
-    pt_quote = float(cfg.get("profit_target_quote") or 0.0)
-    if pt_quote > 0:
-        if cfg["exchange"] == "delta":
-            qty = float((position or {}).get("signed_size") or 0.0)
-            cval = float((position or {}).get("contract_value") or 1.0)
-            if qty > 0 and (price - entry) * qty * cval >= pt_quote:
-                return "profit-target"
-        else:
-            qty = float((position or {}).get("quantity") or 0.0)
-            if qty > 0 and (price - entry) * qty >= pt_quote:
-                return "profit-target"
-    if price >= entry * 1.022 or (peak >= entry * 1.012 and price <= entry * 1.003):
-        return "take-profit"
-    trail=float(cfg["trailing_stop_pct"])
-    if trail > 0 and peak > entry and price <= peak * (1.0 - trail / 100.0):
-        return "trailing-stop"
+    _lev = float(position.get("leverage") or (5.0 if str(cfg.get("exchange") or "").lower() in ("delta", "coindcx") else 1.0) or 1.0)
+    _roe_pct = ((price - entry) / entry) * 100.0 * max(1.0, _lev)
+    if _roe_pct >= 7.0:
+        return "roe-7pct-profit-exit"
     return None
 
 
@@ -1605,10 +1583,10 @@ def _process_config(cfg):
             _sig_act = str(sig.get("action") or "").upper()
             _entry = float((position or {}).get("entry_price") or (position or {}).get("average_cost") or 0.0)
             _qty = float((position or {}).get("quantity") or 0.0)
-            _tp_pct = max(0.6, min(100.0, float(cfg.get("profit_target") or cfg.get("take_profit_pct") or 1.0)))
+            _tp_pct = 7.0
             _in_profit = bool(
                 position and _entry > 0 and live_price > 0 and _qty > 0
-                and live_price >= _entry * (1.0 + _tp_pct / 100.0)
+                and (((live_price - _entry) / _entry) * 100.0 * max(1.0, float((position or {}).get("leverage") or 5.0))) >= 7.0
             )
             if position and is_owner_verified and _in_profit:
                 exit_reason = "bullish-profit-exit"
@@ -1628,8 +1606,8 @@ def _process_config(cfg):
         else:
             _entry = float((position or {}).get("entry_price") or (position or {}).get("average_cost") or 0.0)
             _qty = float((position or {}).get("quantity") or 0.0)
-            _tp_pct = max(1.0, min(100.0, float(cfg.get("profit_target") or cfg.get("take_profit_pct") or 1.0)))
-            _in_profit = bool(position and _entry > 0 and live_price > 0 and _qty > 0 and live_price >= _entry * (1.0 + _tp_pct / 100.0))
+            _tp_pct = 7.0
+            _in_profit = bool(position and _entry > 0 and live_price > 0 and _qty > 0 and (((live_price - _entry) / _entry) * 100.0 * max(1.0, float((position or {}).get("leverage") or 5.0))) >= 7.0)
             exit_reason = "target-profit-exit" if _in_profit else (_exit_reason(cfg,position,live_price,state) if is_owner_verified else None)
             action = "SELL" if exit_reason else str(sig.get("action") or "BUY").upper()
             reason = exit_reason or "signal"
@@ -1676,7 +1654,7 @@ def _process_config(cfg):
           try:
             _bal_obj = coindcx_native.device_balance(cid)
             _free_inr = float(next((h.get("free") for h in (_bal_obj.get("holdings") or []) if str(h.get("asset") or "").upper() == "INR"), 0.0) or 0.0)
-            if _free_inr < 105.0:
+            if _free_inr < 500.0:
               _audit(cid, exchange, symbol, "SKIP_LOW_INR_BALANCE", {"free_inr": _free_inr})
               return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [f"Low free INR ({_free_inr:.2f} < Rs 105)"]}
             _cdx_chk = coindcx_native.CoinDCXSpot(tenant_orders._credentials(cid, "coindcx"))
@@ -2392,7 +2370,7 @@ def run_cycle():
                     try:
                         _sd = _bot1_pure_ai_eval(market_signal.generate(_mex, _bsym, "15m", "balanced", max_spread_bps=250.0))
                         if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= 72.0:
-                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (137.0 if _mex == "coindcx" else (125.0 if _mex in ("wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0)), "profit_target": 15.0, "take_profit_pct": 15.0, "cooldown_seconds": 30})
+                            _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (500.0 if _mex in ("coindcx","wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0), "profit_target": 7.0, "take_profit_pct": 7.0, "cooldown_seconds": 30})
                             break
                     except Exception:
                         continue

@@ -453,17 +453,10 @@ def sell_live_targets(enabled_ex, target_pct):
             _b2_lev = 5.0 if ex_name in ("delta", "coindcx") else 1.0
             pnl = ((((float(ep) - cp) / float(ep)) * 100.0) if is_short else (((cp - float(ep)) / float(ep)) * 100.0)) * _b2_lev
             close_action = "BUY" if is_short else "SELL"
-            ex_target_pct = float(target_pct or 10.0)
-            try:
-                with auth.db() as _ac_tp:
-                    _er = _ac_tp.execute("SELECT COALESCE(NULLIF(take_profit_pct,0), NULLIF(profit_target,0), ?) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=? LIMIT 1", (ex_target_pct, CUSTOMER_ID, ex_name)).fetchone()
-                    if _er and _er[0] is not None and float(_er[0]) > 0:
-                        ex_target_pct = max(1.0, min(100.0, float(_er[0])))
-            except Exception:
-                pass
-            logger.info("LIVE %s MONITOR [%s %s] entry=%s live=%s pnl=%+.2f%% target=%.2f%%", ("SHORT" if is_short else "LONG"), ex_name, sym, ep, cp, pnl, ex_target_pct)
-            if pnl >= ex_target_pct or pnl <= -5.0:
-                exit_tag = "CLOSED_TP" if pnl >= ex_target_pct else "CLOSED_SL"
+            ex_target_pct = 7.0
+            logger.info("LIVE %s MONITOR [%s %s] entry=%s live=%s roe=%+.2f%% target=+7.00%% (NO SL)", ("SHORT" if is_short else "LONG"), ex_name, sym, ep, cp, pnl)
+            if pnl >= 7.0:
+                exit_tag = "CLOSED_TP_7PCT"
                 oid = f"BOT2CLOSE-{CUSTOMER_ID}-{tid}-{int(time.time())}"
                 res = submit_real_order(ex_name, sym, close_action, float(amt), oid, reduce_only=True) or {}
                 oid = str((res.get("order") or res).get("exchange_order_id") or (res.get("order") or res).get("id") or oid)
@@ -553,7 +546,7 @@ def buy_live_dips(ex_name, min_drop):
                 except Exception: pass
             except Exception:
                 avail_bal = 0.0
-        min_req = 0.60 if ex_name == "delta" else (105.0 if ex_name in INDIA_EXCHANGES else 5.50)
+        min_req = 0.60 if ex_name == "delta" else (500.0 if ex_name in INDIA_EXCHANGES else 5.50)
         if avail_bal < min_req:
             return
         # BOT2_PURE_MULTI_INDICATOR_STRATEGY_V2 (100% PURE INDICATORS ONLY - ZERO AI)
@@ -666,9 +659,9 @@ def buy_live_dips(ex_name, min_drop):
             if ex_name == "delta":
                 alloc = 4.25  # Strict Rs 80 margin x 5x leverage = Rs 400 (~4.25 USD) notional cap
             elif ex_name == "coindcx":
-                alloc = min(137.0, round(avail_bal * 0.45, 2))
+                alloc = max(500.0, min(float(amt_cfg or 500.0), round(avail_bal * 0.90, 2)))
             elif q == "INR":
-                alloc = max(105.0, min(float(amt_cfg or 125.0), round(avail_bal * 0.90, 2)))
+                alloc = max(500.0, min(float(amt_cfg or 500.0), round(avail_bal * 0.90, 2)))
             else:
                 alloc = max(5.50, min(float(amt_cfg or 10.0), round(avail_bal * 0.90, 2)))
             if q == "USD":

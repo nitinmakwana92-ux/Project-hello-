@@ -2876,7 +2876,7 @@ class TradingViewModel(
     // The hourly cap is a safety ceiling; the bot only submits orders when
     // its live strategy actually produces a qualified signal.
     private val _targetProfitPct = MutableStateFlow(
-        prefs.getFloat("sell_profit_target_pct_" + currentNormExchange(), 15.0f).toDouble().coerceIn(1.0, 100.0)
+        7.0
     )
     val targetProfitPct: StateFlow<Double> = _targetProfitPct.asStateFlow()
     private val _vpsRealizedPnl = MutableStateFlow(0.0)
@@ -3083,7 +3083,7 @@ class TradingViewModel(
         autoExchangeName.value = normalized
         val swKey = normalized.trim().lowercase(Locale.US).replace(" ", "")
         _tradeAmount.value = prefs.getString("auto_trade_amount_$swKey", "").orEmpty()
-        _targetProfitPct.value = prefs.getFloat("sell_profit_target_pct_" + currentNormExchange(), 15.0f).toDouble().coerceIn(1.0, 100.0)
+        _targetProfitPct.value = 7.0
         val normExSw = if (swKey in setOf("deltadia", "deltaindia", "deltaexchange")) "delta" else swKey
         _isBotRunning.value = prefs.getBoolean("bot1_enabled_" + currentNormExchange(), false)
         _isBearishRunning.value = prefs.getBoolean("bot2_enabled_" + currentNormExchange(), false)
@@ -3802,7 +3802,7 @@ class TradingViewModel(
                     val amt = prefs.getString("auto_trade_amount_$prefK", null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
                         ?: prefs.getString("auto_trade_amount_$tEx", null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
                         ?: _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        ?: if (isInr) 200.0 else 0.5
+                        ?: if (isInr) 500.0 else 0.5
                     val tp = (prefs.getFloat("sell_profit_target_pct_$prefK", -1f).takeIf { it > 0f }
                         ?: prefs.getFloat("sell_profit_target_pct_$tEx", -1f).takeIf { it > 0f }
                         ?: tpDefault.toFloat()).toDouble().coerceIn(1.0, 100.0)
@@ -9073,7 +9073,7 @@ fun startBot() {
             val rawAmt = _tradeAmount.value.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 0.0
         val isInrEx = exId in setOf("coindcx","wazirx","zebpay","coinswitch","giottus","bitbns","buyucoin","mudrex","unocoin")
         val amt = when {
-            rawAmt <= 0.0 -> if (isInrEx) 200.0 else 0.50
+            rawAmt <= 0.0 -> if (isInrEx) 500.0 else 0.50
             else -> rawAmt
         }
             val tp = _targetProfitPct.value.toDouble().coerceIn(1.0, 100.0)

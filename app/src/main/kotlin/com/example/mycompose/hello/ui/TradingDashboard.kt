@@ -866,60 +866,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                 }
             }
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = algoBotCardColors(),
-            border = AlgoBotCardBorder
-        ) {
-            Column(modifier = Modifier.padding(10.dp).fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "SELL Profit Target",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        "${targetProfitPct.toInt()}%",
-                        color = Color(0xFF00E676),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                }
 
-                Slider(
-                    value = targetProfitPct.toFloat(),
-                    onValueChange = {
-                        viewModel.setTargetProfitPct(
-                            it.toInt().coerceIn(1, 100).toDouble()
-                        )
-                    },
-                    onValueChangeFinished = {
-                        viewModel.syncTargetProfitPctToVps()
-                    },
-
-                    valueRange = 1f..100f,
-                    steps = 98,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("1%", color = Color.Gray, fontSize = 11.sp)
-                    Text(
-                        "Only profit SELL target",
-                        color = Color.Gray,
-                        fontSize = 11.sp
-                    )
-                    Text("100%", color = Color.Gray, fontSize = 11.sp)
-                }
-            }
-        }
 
         val allLivePositions = liveDeltaPositions.filter { it.quantity > 0.0 }
         val realBuyCount = maxOf(
@@ -1200,7 +1147,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val isCdxPos = p.exchange.equals("coindcx", ignoreCase = true)
                         val isDeltaPos = p.exchange.equals("delta", ignoreCase = true)
                         val posLev = if (p.leverage > 1.0) p.leverage else if (isCdxPos || isDeltaPos) 5.0 else 1.0
-                        val effTpPct = if (isShort) savedSellTpPct else targetProfitPct
+                        val effTpPct = 7.0
                         val priceTpMove = (effTpPct / posLev) / 100.0
                         val priceSlMove = (5.0 / posLev) / 100.0
                         val tpPrice = if (isShort) p.entryPrice * (1.0 - priceTpMove) else p.entryPrice * (1.0 + priceTpMove)
@@ -1291,11 +1238,9 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                                 Spacer(Modifier.height(3.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
-                                        Text("TP ${String.format(Locale.US, if (tpPrice < 1.0) "%.8f" else "%.4f", tpPrice)} (+${String.format(Locale.US, "%.1f", effTpPct)}%)", color = Color(0xFF00E676), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
+                                        Text("Auto SELL ROE +7.00%: ${String.format(Locale.US, if (tpPrice < 1.0) "%.8f" else "%.4f", tpPrice)}", color = Color(0xFF00E676), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
                                     }
-                                    Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
-                                        Text("SL ${String.format(Locale.US, if (slPrice < 1.0) "%.8f" else "%.4f", slPrice)} (-5.0%)", color = Color(0xFFFF5252), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp))
-                                    }
+
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1316,7 +1261,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         Text("No live $ordExLabel positions open", color = Color.Gray, fontSize = 10.sp)
                     }
                     Text(
-                        "LIVE exchange data • Auto TP/SL & manual SELL active",
+                        "LIVE exchange data • Auto Profit SELL ROE +7.00% only (No SL)",
                         color = Color.Gray,
                         fontSize = 10.sp
                     )
