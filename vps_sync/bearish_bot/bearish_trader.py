@@ -737,12 +737,14 @@ def run_bearish_bot():
                     # LIVE EXCHANGE POSITION AUTO-SELL AT ROE >= +7.00% (NO SL)
                     try:
                         import coindcx_native as _cn_tp7
-                        _d_pos = _cn_tp7.device_positions(CUSTOMER_ID) or {}
-                        for _lp in (_d_pos.get("positions") or []):
+                        _cx_tp7 = _cn_tp7.CoinDCXSpot(tenant_orders._credentials(CUSTOMER_ID, "coindcx"))
+                        for _lp in (_cx_tp7.fetch_positions() or []):
                             _lsym = str(_lp.get("symbol") or "").strip()
-                            _lsz = float(_lp.get("signed_size") or 0.0)
-                            _lep = float(_lp.get("entry_price") or 0.0)
-                            _lmp = float(_lp.get("mark_price") or 0.0)
+                            _lside_raw = str(_lp.get("side") or "").lower()
+                            _lcontracts = float(_lp.get("contracts") or 0.0)
+                            _lsz = -_lcontracts if _lside_raw == "short" else _lcontracts
+                            _lep = float(_lp.get("entryPrice") or 0.0)
+                            _lmp = float(_lp.get("markPrice") or 0.0)
                             _llev = max(1.0, float(_lp.get("leverage") or 5.0))
                             if _lsym and abs(_lsz) > 0 and _lep > 0 and _lmp > 0:
                                 _lshort = _lsz < 0
