@@ -478,6 +478,19 @@ def sell_live_targets(enabled_ex, target_pct):
                 logger.error("Live sell failed [%s %s]: %s", ex_name, sym, e)
 
 
+def is_exchange_bot2_enabled(ex_name):
+    try:
+        ex_k = str(ex_name or "").strip().lower()
+        c = sqlite3.connect(DB_PATH, timeout=15.0)
+        c.execute("CREATE TABLE IF NOT EXISTS bot2_exchange_switches (customer_id INTEGER, exchange TEXT, enabled INTEGER DEFAULT 1, updated_at INTEGER, PRIMARY KEY (customer_id, exchange))")
+        row = c.execute("SELECT enabled FROM bot2_exchange_switches WHERE customer_id=? AND LOWER(exchange)=?", (int(CUSTOMER_ID), ex_k)).fetchone()
+        c.close()
+        if row is not None:
+            return int(row[0] or 0) == 1
+    except Exception:
+        pass
+    return True
+
 FUTURES_SHORT_EXCHANGES = {"delta", "coindcx"}
 
 def buy_live_dips(ex_name, min_drop):
