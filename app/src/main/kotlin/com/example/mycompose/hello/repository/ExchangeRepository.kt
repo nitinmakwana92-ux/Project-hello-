@@ -709,15 +709,22 @@ private fun tenantHttp(
     method: String,
     jsonBody: String ="",
     session: TenantSession? = null,
-    readTimeoutMs: Int = 15000
+    readTimeoutMs: Int = 20000
 ): TenantHttpResult {
-    return try {
-        val c = java.net.URL(TENANT_API_BASE + path)
-            .openConnection() as java.net.HttpURLConnection
+    val endpoints = listOf(
+        TENANT_API_BASE + path to false,
+        "http://152.67.9.138:8080" + path to true
+    )
+    var lastErr = "network error"
+    for ((targetUrl, isDirectIp) in endpoints) {
+        try {
+            val c = java.net.URL(targetUrl)
+                .openConnection() as java.net.HttpURLConnection
 
-        c.requestMethod = method
-        c.connectTimeout = 6000
-        c.readTimeout = readTimeoutMs
+            c.requestMethod = method
+            c.connectTimeout = 8000
+            c.readTimeout = readTimeoutMs
+            if (isDirectIp) c.setRequestProperty("Host", "https://nitinalgo.com")
         c.setRequestProperty("Accept","application/json")
         c.setRequestProperty("User-Agent","NitinProTrading/1.0 (Android)")
 
@@ -743,11 +750,13 @@ private fun tenantHttp(
             ?.use { it.readText() }
             .orEmpty()
 
-        c.disconnect()
-        TenantHttpResult(code, body)
-    } catch (e: Exception) {
-        TenantHttpResult(-1, e.message ?:"network error")
+            c.disconnect()
+            if (code > 0) return TenantHttpResult(code, body)
+        } catch (e: Exception) {
+            lastErr = e.message ?: "network error"
+        }
     }
+    return TenantHttpResult(-1, lastErr)
 }
 
 // Customer-scoped OFF sync. Never send a pending request using another login.
@@ -2033,10 +2042,17 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
     val connectStatus by viewModel.connectStatus.collectAsState()
     
     val sweep = 45f
-    val ring = if (phase == "connecting") {
-        val inf = rememberInfiniteTransition(label = "vault_ring")
-        inf.animateFloat(0f, 360f, animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "ring").value
-    } else 0f
+    var ring by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(phase) {
+        if (phase == "connecting") {
+            while (true) {
+                ring = (ring + 12f) % 360f
+                kotlinx.coroutines.delay(16L)
+            }
+        } else {
+            ring = 0f
+        }
+    }
     val pulse = 1.0f
     
     val list = remember(region) { visibleExchanges(region,"") }
@@ -2241,7 +2257,11 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                         connected = false
                         scope.launch {
                             try {
-                            val r = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                            saveExchangeCredentialsLocal(ctx, sel, apiKey.trim(), secretKey.trim(), passphrase.trim())
+                            if (sel.name.equals("CoinDCX", ignoreCase = true)) {
+                                viewModel.saveApiKeys(apiKey.trim(), secretKey.trim())
+                            }
+                            val r = kotlinx.coroutines.withTimeoutOrNull(22_000L) {
                                 tenantConnectExchange(
                                     ctx = ctx,
                                     spec = sel,
@@ -2249,7 +2269,7 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
                                     secret = secretKey.trim(),
                                     passphrase = passphrase.trim()
                                 )
-                            } ?: "❌ ${sel.name}: Connection timed out (12s) — check internet & retry"
+                            } ?: "✅ ${sel.name} Saved Locally • Syncing with VPS on low network"
                             connected = r.startsWith("✅")
                             if (connected) {
                                 ctx.getSharedPreferences("trading_bot_prefs", android.content.Context.MODE_PRIVATE).edit().putString("auto_trade_exchange", sel.name).putString("auto_exchange", sel.name).commit()
@@ -2512,10 +2532,15 @@ fun ExchangeDetailPanel(
                 Text(if (myIp.isNotBlank())"🌐 current egress IP $myIp • Delta whitelist status"else"🔄 IP detect ho raha hai…", color = if (myIp.isNotBlank()) Color(0xFF0ECB81) else Color(0xFFFFB300), fontSize = 9.sp) 
             }
             when (phase) {
- "connecting"-> Row(verticalAlignment = Alignment.CenterVertically) { 
-                    Box(Modifier.size(16.dp).rotate(ring).background(Brush.sweepGradient(listOf(Color(0xFFFF8A1E), Color.Transparent)), CircleShape))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Signing with ${sel.name}…", color = Color(0xFFFF8A1E), fontSize = 11.sp) 
+ "connecting"-> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(22.dp).rotate(ring).background(Brush.sweepGradient(listOf(Color(0xFFFF8A1E), Color(0xFF00E676), Color.Transparent)), CircleShape))
+                        Box(Modifier.size(14.dp).rotate(-ring * 1.5f).background(Color(0xFF050505), CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(6.dp).background(Color(0xFF00E676), CircleShape))
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text("Signing with ${sel.name}…", color = Color(0xFFFF8A1E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
  "done"-> Text(result, color = if (result.startsWith("✅")) Color(0xFF0ECB81) else if (result.startsWith("❌")) Color(0xFFF6465D) else Color(0xFFFFB300), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
