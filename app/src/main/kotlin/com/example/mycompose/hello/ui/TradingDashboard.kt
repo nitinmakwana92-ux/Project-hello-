@@ -1094,7 +1094,7 @@ fun BotDashboardScreen(viewModel: TradingViewModel) {
                         val livePx = live46Marks["$exU:$symU"]
                             ?: live46Marks["$exU:$bareU"]
                             ?: live46Marks["$exU:$altUsdt"]
-                        if (!pos.exchange.equals("delta", ignoreCase = true) && !pos.exchange.equals("coindcx", ignoreCase = true) && livePx != null && livePx > 0.0) pos.copy(markPrice = livePx) else pos
+                        if (livePx != null && livePx > 0.0) { val isS = pos.side.equals("SELL", true) || pos.side.equals("SHORT", true); val lev = if (pos.leverage > 1.0) pos.leverage else if (pos.exchange.equals("coindcx", true) || pos.exchange.equals("delta", true)) 5.0 else 1.0; val mult = if (pos.exchange.equals("coindcx", true) && pos.symbol.endsWith("/USDT", true)) 106.0 else 1.0; val livePnl = if (pos.entryPrice > 0.0 && pos.quantity > 0.0) ((if (isS) pos.entryPrice - livePx else livePx - pos.entryPrice) * pos.quantity * mult) else pos.unrealizedPnl; pos.copy(markPrice = livePx, unrealizedPnl = livePnl) } else pos
                     }.filter { pos ->
                         val posExRaw = pos.exchange.trim().lowercase(java.util.Locale.US).replace(" ", "")
                         val posEx = if (posExRaw in setOf("deltaindia", "deltadia", "deltaexchange")) "delta" else posExRaw

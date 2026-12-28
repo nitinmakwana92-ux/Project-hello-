@@ -719,6 +719,26 @@ def run_bearish_bot():
                 enabled, min_drop, target_pct = get_live_config()
                 ex_list = get_enabled_exchanges()
                 if ex_list and enabled:
+                    # LIVE EXCHANGE POSITION AUTO-SELL AT ROE >= +7.00% (NO SL)
+                    try:
+                        import coindcx_native as _cn_tp7
+                        _d_pos = _cn_tp7.device_positions(CUSTOMER_ID) or {}
+                        for _lp in (_d_pos.get("positions") or []):
+                            _lsym = str(_lp.get("symbol") or "").strip()
+                            _lsz = float(_lp.get("signed_size") or 0.0)
+                            _lep = float(_lp.get("entry_price") or 0.0)
+                            _lmp = float(_lp.get("mark_price") or 0.0)
+                            _llev = max(1.0, float(_lp.get("leverage") or 5.0))
+                            if _lsym and abs(_lsz) > 0 and _lep > 0 and _lmp > 0:
+                                _lshort = _lsz < 0
+                                _lroe = (((_lep - _lmp) / _lep) * 100.0 if _lshort else ((_lmp - _lep) / _lep) * 100.0) * _llev
+                                if _lroe >= 7.0:
+                                    _lside = "BUY" if _lshort else "SELL"
+                                    _loid = f"AUTOTP7-{CUSTOMER_ID}-{int(time.time())}-{abs(hash(_lsym))%10000}"
+                                    logger.info("LIVE EXCHANGE ROE +7.00%% HIT [coindcx %s] roe=%+.2f%% -> AUTO SELL", _lsym, _lroe)
+                                    submit_real_order("coindcx", _lsym, _lside, abs(_lsz), _loid, reduce_only=True)
+                    except Exception as _lpe:
+                        logger.warning("Live CoinDCX ROE+7 monitor check: %s", _lpe)
                     sell_live_targets(ex_list or ['delta'], target_pct)
                     for ex_name in ex_list:
                         buy_live_dips(ex_name, min_drop)
