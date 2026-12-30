@@ -1410,6 +1410,17 @@ def _exit_reason(cfg, position, price, state):
 
 
 def _submit(cfg, sig, action, reason, position):
+    try:
+        _chk_c = _safe_sq3_connect("/opt/trading-server/app/auth.db", timeout=5.0)
+        _acc_r = _chk_c.execute("SELECT enabled, length(COALESCE(credential_blob,'')) FROM tenant_exchange_accounts WHERE customer_id=? AND LOWER(exchange)=LOWER(?)", (int(cfg["customer_id"]), str(cfg["exchange"]))).fetchone()
+        _cfg_r = _chk_c.execute("SELECT enabled, execution_enabled FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=LOWER(?) AND UPPER(symbol)=UPPER(?)", (int(cfg["customer_id"]), str(cfg["exchange"]), str(cfg["symbol"]))).fetchone()
+        _chk_c.close()
+        if not _acc_r or int(_acc_r[0] or 0) != 1 or int(_acc_r[1] or 0) <= 10:
+            return {"status": "blocked", "reason": "api_key_removed_or_disabled"}
+        if not _cfg_r or int(_cfg_r[0] or 0) != 1 or int(_cfg_r[1] or 0) != 1:
+            return {"status": "blocked", "reason": "bot1_disabled"}
+    except Exception:
+        return {"status": "blocked", "reason": "guard_check_failed"}
     # Genuine Production Logic: Verify ownership boundaries conditionally
     customer_id = int(cfg.get("customer_id"))
     tenant_orders._assert_customer_entitled(customer_id)

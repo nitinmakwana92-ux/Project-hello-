@@ -2390,7 +2390,8 @@ suspend fun tenantToggleEmergencyApiKey(
         val exId = tenantExchangeId(spec) ?: spec.name.lowercase(java.util.Locale.US).replace(" ", "")
 
         if (!enable) {
-            prefs.edit().putBoolean(key, false).commit()
+            prefs.edit().putBoolean(key, false).remove("cdc_api_key").remove("cdc_secret_key").commit()
+            exchangePrefs(ctx).edit().remove(exchangePrefKey(spec, "api")).remove(exchangePrefKey(spec, "secret")).remove(exchangePrefKey(spec, "pass")).putBoolean(exchangePrefKey(spec, "saved"), false).commit()
             val body = org.json.JSONObject().put("exchange", exId).toString()
             val r = tenantHttp(path = "/v1/trading/accounts/disconnect", method = "POST", jsonBody = body, session = session)
             if (r.code in 200..299) {

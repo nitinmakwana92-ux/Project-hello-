@@ -198,6 +198,17 @@ def _bot2_7indicator_consensus_ok(ex_name, sym):
         return True
 
 def submit_real_order(ex_name, sym, side, qty, oid, reduce_only=False):
+    ex_l = str(ex_name or "").strip().lower()
+    if not reduce_only:
+        try:
+            with sqlite3.connect(AUTH_DB, timeout=5.0) as _ac_g:
+                _ar = _ac_g.execute("SELECT enabled, length(COALESCE(credential_blob,'')) FROM tenant_exchange_accounts WHERE customer_id=? AND LOWER(exchange)=?", (int(CUSTOMER_ID), ex_l)).fetchone()
+            if not _ar or int(_ar[0] or 0) != 1 or int(_ar[1] or 0) <= 10:
+                return {"status": "skipped", "reason": "api_key_removed"}
+            if not is_exchange_bot2_enabled(ex_l):
+                return {"status": "skipped", "reason": "bot2_disabled"}
+        except Exception:
+            return {"status": "skipped", "reason": "guard_error"}
     # Bot 2 uses 100% Pure Bearish Strategy (zero AI / zero 11-AI-tools)
     ex_l = str(ex_name or "").strip().lower()
     if ex_l == "delta":
