@@ -210,7 +210,7 @@ def heal_live_trading_invariants():
         with auth.db() as c:
             active_pairs = c.execute("SELECT DISTINCT customer_id, exchange FROM tenant_bot_configs WHERE enabled=1 AND execution_enabled=1").fetchall()
             for cid, ex in active_pairs:
-                cur = c.execute("UPDATE tenant_bot_configs SET enabled=1, execution_enabled=1 WHERE customer_id=? AND exchange=? AND (enabled=0 OR execution_enabled=0)", (cid, ex))
+                cur = c.execute("SELECT 0 WHERE 0=1")  # Disabled: never override user OFF switch
                 if cur.rowcount and cur.rowcount > 0:
                     healed.append(f"synced_{cur.rowcount}_coins_{ex}_c{cid}")
     except Exception as exc:

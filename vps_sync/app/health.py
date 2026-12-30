@@ -1112,9 +1112,21 @@ class Handler(BaseHTTPRequestHandler):
 
             elif self.path == "/v1/trading/accounts/disconnect":
                 body = self.read_json_body()
+                _dex = str(body.get("exchange", "")).strip().lower()
                 result = customer_exchanges.disconnect_account(
-                    token, device, str(body.get("exchange", ""))
+                    token, device, _dex
                 )
+                try:
+                    _dcid = tenant_orders._current_customer(token, device)
+                    with auth_db() as _dc:
+                        _dc.execute("DELETE FROM tenant_exchange_accounts WHERE customer_id=? AND LOWER(exchange)=?", (_dcid, _dex))
+                        _dc.execute("UPDATE tenant_bot_configs SET enabled=0, execution_enabled=0, updated_at=? WHERE customer_id=? AND LOWER(exchange)=?", (int(time.time()), _dcid, _dex))
+                    import sqlite3 as _sq_d
+                    _dbc = _sq_d.connect("/opt/trading-server/bearish_bot/bearish.db", timeout=10.0)
+                    _dbc.execute("UPDATE bot2_exchange_switches SET enabled=0, updated_at=? WHERE customer_id=? AND LOWER(exchange)=?", (int(time.time()), _dcid, _dex))
+                    _dbc.commit(); _dbc.close()
+                except Exception:
+                    pass
 
             elif self.path == "/v1/trading/sell-now":
                 body = self.read_json_body()

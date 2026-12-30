@@ -2081,7 +2081,7 @@ def _sweep_all_live_profit_exits(cid=4):
             for _pcid, _pex in _ac_p.execute("SELECT DISTINCT customer_id, LOWER(exchange) FROM tenant_exchange_accounts WHERE enabled=1").fetchall():
                 _pen = _ac_p.execute("SELECT COALESCE(MAX(enabled),0), COALESCE(MAX(execution_enabled),0) FROM tenant_bot_configs WHERE customer_id=?", (_pcid,)).fetchone()
                 if _pen and int(_pen[0] or 0) == 1:
-                    _ac_p.execute("UPDATE tenant_bot_configs SET enabled=1, execution_enabled=? WHERE customer_id=? AND LOWER(exchange)=? AND enabled=0", (int(_pen[1] or 1), _pcid, _pex))
+                    pass  # Never re-enable user-disabled exchange
             _ac_p.commit()
             _ac_p.close()
         except Exception:
