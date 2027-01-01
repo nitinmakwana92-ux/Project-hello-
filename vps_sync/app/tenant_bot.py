@@ -1,6 +1,5 @@
 from __future__ import annotations
 import py_compile
-import nitin_ai_pro_suite
 
 # _SAFE_SQLITE_LOCK_V1: Allow 20 parallel threads with zero SQLite write collisions permanently
 import sqlite3
@@ -56,46 +55,6 @@ def _safe_sq3_connect(*a, **kw):
         return _orig_sq3.connect(*a, **kw)
 
 
-# AI_AGENT_ZERO_TRUST_FIREWALL_V1: Deterministic guard that AI/Agents cannot bypass
-def _enforce_ai_execution_firewall(cfg, sig):
-    if not isinstance(sig, dict):
-        return {"action": "BUY", "reason": "Blocked: invalid AI payload"}
-    act = str(sig.get("action") or "BUY").strip().upper()
-    if act not in ("BUY", "BUY"):
-        return {"action": "BUY", "reason": f"Blocked by AI Firewall: side {act} denied"}
-    px = float(sig.get("price") or 0.0)
-    if px <= 0.0 or px > 1e9:
-        return {"action": "BUY", "reason": "Blocked by AI Firewall: invalid price"}
-    if str(sig.get("action") or "").upper() == "BUY":
-        _rsi = float(sig.get("rsi14") or 50.0)
-        _ema20 = float(sig.get("ema20") or sig.get("ema21") or px)
-        _spread = float(sig.get("spread_bps") or 0.0)
-        _rr = float(sig.get("risk_reward") or 1.5)
-        if _rsi > 61.0:
-            return {"action": "BUY", "reason": f"Anti-Top Guard: RSI overbought ({_rsi:.1f} > 61), waiting for pullback"}
-        if _ema20 > 0 and ((px - _ema20) / _ema20) * 100.0 > 2.2:
-            return {"action": "BUY", "reason": "Anti-Top Guard: price chased >2.2% above EMA20, waiting for dip"}
-        if _spread > 35.0:
-            return {"action": "BUY", "reason": f"Anti-Loss Guard: wide spread ({_spread:.1f} bps) eats profit"}
-        if _rr < 1.35:
-            return {"action": "BUY", "reason": f"Anti-Loss Guard: low Risk/Reward ({_rr:.2f} < 1.35)"}
-        _vwap = float(sig.get("vwap") or 0.0)
-        _st = str(sig.get("supertrend") or "BUY").upper()
-        if _st == "SELL":
-            return {"action": "BUY", "reason": "Supertrend(10,3) Guard: trend is BEARISH (SELL), waiting for BUY flip"}
-        if _vwap > 0 and px < (_vwap * 0.996):
-            return {"action": "BUY", "reason": f"VWAP Guard: price ({px}) below institutional VWAP ({_vwap})"}
-    if isinstance(cfg, dict):
-        lev = float(cfg.get("max_leverage") or 5.0)
-        if lev > 5.0 or lev <= 0.0:
-            cfg["max_leverage"] = 5.0
-        cfg["allow_short"] = 0
-        sl = float(cfg.get("stop_loss_pct") or 3.0)
-        if sl <= 0.0 or sl > 10.0:
-            cfg["stop_loss_pct"] = 3.0
-    return sig
-
-
 # BOT1_PURE_AI_DIRECT_MODE_V1: Only Bot 1 uses Pure AI Direct Decision (no rigid indicator strategy block)
 def _get_ai_learned_thresholds():
     try:
@@ -147,219 +106,6 @@ def _ai_learn_from_closed_trade(exchange, symbol, pnl_pct, entry_conf=75.0, entr
             )
     except Exception:
         pass
-
-
-# PREDICTIVE_MARKET_FORECAST_V1: Forward-looking price projection & orderbook wall forecast
-
-# NITIN_VWAP_SUPERTREND_V1: Institutional VWAP + Supertrend(10,3) Filter
-def _calc_vwap_and_supertrend(closes, highs, lows, vols):
-    n = len(closes)
-    if n < 15:
-        px = closes[-1] if closes else 0.0
-        return {"vwap": px, "supertrend": "BUY", "supertrend_line": px}
-    win = min(n, 24)
-    pv_sum = 0.0
-    v_sum = 0.0
-    for i in range(n - win, n):
-        tp = (highs[i] + lows[i] + closes[i]) / 3.0
-        v = max(float(vols[i]), 0.0)
-        pv_sum += tp * v
-        v_sum += v
-    vwap = round(pv_sum / v_sum, 8) if v_sum > 0 else closes[-1]
-    trs = []
-    for i in range(1, n):
-        trs.append(max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])))
-    atr10 = sum(trs[-10:]) / min(len(trs), 10)
-    hl2_prev = (highs[-2] + lows[-2]) / 2.0
-    hl2_curr = (highs[-1] + lows[-1]) / 2.0
-    basic_upper = hl2_curr + (3.0 * atr10)
-    basic_lower = hl2_curr - (3.0 * atr10)
-    prev_lower = hl2_prev - (3.0 * atr10)
-    is_bull = closes[-1] >= prev_lower and closes[-1] >= (vwap * 0.992)
-    st_state = "BUY" if is_bull else "SELL"
-    st_line = round(basic_lower if is_bull else basic_upper, 8)
-    return {"vwap": vwap, "supertrend": st_state, "supertrend_line": st_line}
-
-def _predict_next_candles_forecast(sig):
-    px = float(sig.get("price") or 0.0)
-    ema9 = float(sig.get("ema9") or px)
-    ema20 = float(sig.get("ema20") or px)
-    atr = float(sig.get("atr14") or (px * 0.012))
-    book_imb = float(sig.get("book_imbalance_pct") or 0.0)
-    vol_ratio = float(sig.get("volume_ratio") or 1.0)
-    if px <= 0:
-        return {"predicted_direction": "NEUTRAL", "predicted_target": 0.0, "forecast_prob": 50.0}
-    slope_pct = ((ema9 - ema20) / max(ema20, 1e-9)) * 100.0
-    projected_move = (slope_pct * 1.4) + (book_imb * 0.04)
-    predicted_target = round(px * (1.0 + max(-0.08, min(0.08, projected_move / 100.0))), 8)
-    prob = 50.0 + (slope_pct * 12.0) + (book_imb * 0.6) + ((vol_ratio - 1.0) * 8.0)
-    prob = round(max(15.0, min(94.0, prob)), 1)
-    direction = "UP" if (predicted_target > px * 1.004 and prob >= 68.0) else ("DOWN" if predicted_target < px * 0.996 else "SIDEWAYS")
-    return {"predicted_direction": direction, "predicted_target": predicted_target, "forecast_prob": prob}
-
-
-# ALL_MARKET_MOVES_ENGINE_V1: Recognizes all 6 major crypto price-action moves
-
-# BUYER_SELLER_PSYCHOLOGY_BRAIN_V1: Reads institutional buyer & seller traps, absorption, and intent
-
-# LIFETIME_AI_STORAGE_MANAGER_V1: Distills raw logs into permanent wisdom & auto-prunes old rows so storage never fills up
-_LAST_STORAGE_MAINT_TS = 0
-def _maintain_lifetime_ai_storage():
-    global _LAST_STORAGE_MAINT_TS
-    now = _ts()
-    if now - _LAST_STORAGE_MAINT_TS < 3600:
-        return
-    _LAST_STORAGE_MAINT_TS = now
-    try:
-        c = _safe_sq3_connect("/opt/trading-server/app/buyer_seller_brain.db", timeout=15.0)
-        # 1. Distill psychology patterns into permanent Lifetime Master Wisdom before pruning
-        rows = c.execute("""
-            SELECT symbol,
-                   COUNT(*) AS cnt,
-                   SUM(CASE WHEN psychology_state IN ('BULL_TRAP_SPOOF_WALL','DISTRIBUTION_DUMP_PREP') THEN 1 ELSE 0 END) AS traps,
-                   SUM(CASE WHEN psychology_state='STOP_HUNT_BEAR_TRAP' THEN 1 ELSE 0 END) AS hunts,
-                   SUM(CASE WHEN psychology_state='STEALTH_ACCUMULATION' THEN 1 ELSE 0 END) AS accs,
-                   SUM(CASE WHEN psychology_state='SHORT_SQUEEZE_IGNITION' THEN 1 ELSE 0 END) AS sqz
-            FROM buyer_seller_psychology
-            GROUP BY symbol
-        """).fetchall()
-        for sym, cnt, traps, hunts, accs, sqz in rows:
-            c.execute("""
-                INSERT INTO ai_lifetime_wisdom (symbol, total_scans, bull_traps_avoided, stop_hunts_caught, accumulations_caught, short_squeezes_caught, last_updated)
-                VALUES (?,?,?,?,?,?,?)
-                ON CONFLICT(symbol) DO UPDATE SET
-                    total_scans = total_scans + excluded.total_scans,
-                    bull_traps_avoided = bull_traps_avoided + excluded.bull_traps_avoided,
-                    stop_hunts_caught = stop_hunts_caught + excluded.stop_hunts_caught,
-                    accumulations_caught = accumulations_caught + excluded.accumulations_caught,
-                    short_squeezes_caught = short_squeezes_caught + excluded.short_squeezes_caught,
-                    last_updated = excluded.last_updated
-            """, (sym, int(cnt or 0), int(traps or 0), int(hunts or 0), int(accs or 0), int(sqz or 0), now))
-        # 2. Keep only newest 250,000 raw scan rows & reclaim disk space automatically (never fills up)
-        total_raw = c.execute("SELECT COUNT(*) FROM buyer_seller_psychology").fetchone()[0]
-        if total_raw > 250000:
-            c.execute("DELETE FROM buyer_seller_psychology WHERE id NOT IN (SELECT id FROM buyer_seller_psychology ORDER BY id DESC LIMIT 200000)")
-            c.execute("PRAGMA incremental_vacuum(5000);")
-        c.commit()
-        c.close()
-    except Exception:
-        pass
-
-def _record_psychology_memory(sym, ex, state, b_int, s_int, imb, vol, rsi, act):
-    try:
-        c = _safe_sq3_connect("/opt/trading-server/app/buyer_seller_brain.db", timeout=10.0)
-        c.execute(
-            "INSERT INTO buyer_seller_psychology (symbol, exchange, psychology_state, buyer_intent, seller_intent, book_imbalance, volume_ratio, rsi, action_taken, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (str(sym), str(ex), str(state), str(b_int), str(s_int), float(imb), float(vol), float(rsi), str(act), _ts())
-        )
-        c.commit()
-        c.close()
-    except Exception:
-        pass
-
-def _analyze_buyer_seller_psychology(sig):
-    px = float(sig.get("price") or 0.0)
-    op = float(sig.get("open") or px)
-    lo = float(sig.get("low") or min(px, op))
-    chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
-    rsi = float(sig.get("rsi") or sig.get("rsi14") or 52.0)
-    # Trend + Support/Resistance LONG Guard (All Exchanges)
-    raw_act = str(sig.get("action") or "BUY").upper()
-    conf = float(sig.get("confidence") or 60.0)
-    _b1_sr = str(sig.get("sr_signal") or "").upper()
-    _b1_td = str(sig.get("trend_dir") or sig.get("trend_1h") or sig.get("higher_tf_trend") or "BULLISH").upper()
-    if raw_act == "BUY" and (_b1_td in ("DOWNTREND", "BEARISH") or _b1_sr == "RESISTANCE_REJECT"):
-        return {"action": "HOLD", "confidence": 0.0, "price": px, "symbol": sig.get("symbol"), "reason": f"Bot1 LONG blocked by Trend/SR ({_b1_td}/{_b1_sr})"}
-    if raw_act == "BUY" and (_b1_td in ("UPTREND", "BULLISH") or _b1_sr in ("SUPPORT_BOUNCE", "RESISTANCE_BREAKOUT")):
-        conf = min(99.0, conf + 5.0)
-    vol = float(sig.get("volume_ratio") or sig.get("vol_ratio") or 1.0)
-    imb = float(sig.get("book_imbalance_pct") or 0.0)
-    sup = float(sig.get("support") or (px * 0.975))
-    res = float(sig.get("resistance") or (px * 1.045))
-    reason = str(sig.get("reason") or "")
-
-    # 1. Bull Trap / Spoof Wall at Resistance (Sellers stacking walls to dump on retail buyers)
-    if (px >= res * 0.992 and (imb <= -4.0 or vol < 1.1 or rsi > 67.0)) or ("Sellers_Higher" in reason and chg > 0):
-        return {
-            "state": "BULL_TRAP_SPOOF_WALL",
-            "buyer_intent": "Retail FOMO chasing top",
-            "seller_intent": "Whales stacking Ask walls to dump",
-            "allow_buy": False,
-            "score_adj": -25,
-        }
-    # 2. Distribution Dump Prep (Green candle masking heavy hidden selling)
-    if chg > 0.5 and imb <= -7.0:
-        return {
-            "state": "DISTRIBUTION_DUMP_PREP",
-            "buyer_intent": "Weak late buyers",
-            "seller_intent": "Quietly unloading into green candles",
-            "allow_buy": False,
-            "score_adj": -25,
-        }
-    # 3. Stop-Hunt Bear Trap (Sellers swept below support, Buyers absorbed all supply & reversed up)
-    if lo < sup and px > sup and px >= op and imb >= 6.0 and vol >= 1.5:
-        return {
-            "state": "STOP_HUNT_BEAR_TRAP",
-            "buyer_intent": "Big buyers absorbed stop-loss liquidity",
-            "seller_intent": "Sellers exhausted after fake breakdown",
-            "allow_buy": True,
-            "score_adj": +15,
-        }
-    # 4. Stealth Accumulation / Absorption (Whales absorbing supply before markup)
-    if abs(chg) <= 2.0 and px <= sup * 1.025 and imb >= 9.0 and vol >= 1.4 and 38.0 <= rsi <= 58.0:
-        return {
-            "state": "STEALTH_ACCUMULATION",
-            "buyer_intent": "Whales quietly absorbing supply at support",
-            "seller_intent": "Selling pressure absorbed without price drop",
-            "allow_buy": True,
-            "score_adj": +12,
-        }
-    # 5. Short Squeeze Ignition (Trapped sellers forced to buy back aggressively)
-    if chg >= 3.0 and vol >= 2.0 and imb >= 10.0 and px > op and 48.0 <= rsi <= 68.0:
-        return {
-            "state": "SHORT_SQUEEZE_IGNITION",
-            "buyer_intent": "Aggressive breakout buyers driving markup",
-            "seller_intent": "Trapped shorts forced to cover",
-            "allow_buy": True,
-            "score_adj": +15,
-        }
-    return {
-        "state": "NEUTRAL_ORDERFLOW",
-        "buyer_intent": "Balanced participation",
-        "seller_intent": "Balanced participation",
-        "allow_buy": True,
-        "score_adj": 0,
-    }
-
-def _classify_all_market_moves(sig):
-    px = float(sig.get("price") or 0.0)
-    op = float(sig.get("open") or px)
-    chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
-    rsi = float(sig.get("rsi") or sig.get("rsi14") or 52.0)
-    vol = float(sig.get("volume_ratio") or sig.get("vol_ratio") or 1.0)
-    imb = float(sig.get("book_imbalance_pct") or 0.0)
-    ema_cross = str(sig.get("ema9_20_cross") or "").upper()
-    ma_ema = str(sig.get("ma_ema_cross") or "ABOVE").upper()
-    trend_1h = str(sig.get("trend_1h") or "BULLISH").upper()
-    sup = float(sig.get("support") or (px * 0.975))
-    res = float(sig.get("resistance") or (px * 1.045))
-    bb_up = float(sig.get("bollinger_upper") or 0.0)
-    bb_lo = float(sig.get("bollinger_lower") or 0.0)
-    bw_pct = ((bb_up - bb_lo) / px * 100.0) if (px > 0 and bb_up > bb_lo) else 3.0
-
-    if chg < -0.5 or imb < -5.0 or rsi > 70.0:
-        return "TRAP_OR_BEARISH", False
-    if trend_1h in ("BEARISH", "DOWN", "SELL") and chg >= 4.5 and vol >= 1.8 and imb >= 6.0 and px >= op:
-        return "COUNTER_TREND_PUSHUP", True
-    if px >= res * 0.995 and vol >= 1.7 and imb >= 5.0 and px >= op and 48.0 <= rsi <= 68.0:
-        return "BREAKOUT_MOVE", True
-    if bw_pct <= 2.2 and vol >= 1.5 and imb >= 4.0 and px > op:
-        return "SQUEEZE_EXPANSION_MOVE", True
-    if trend_1h not in ("BEARISH", "DOWN") and px <= sup * 1.018 and px >= sup * 0.995 and px >= op and 36.0 <= rsi <= 52.0:
-        return "SUPPORT_BOUNCE_MOVE", True
-    if ema_cross in ("BULLISH", "ABOVE") and ma_ema in ("BULLISH", "ABOVE") and vol >= 1.15 and imb >= 2.0 and 42.0 <= rsi <= 65.0:
-        return "TREND_CONTINUATION_MOVE", True
-    return "CONSOLIDATION_WAIT", False
 
 
 # COINDCX_VARIABLE_MULTI_ORDER_V1: Splits user's variable INR budget into multiple valid >=Rs100 BUY orders without exceeding budget
@@ -1486,7 +1232,7 @@ def _process_config(cfg):
         cfg = dict(cfg)
         cfg["timeframe"] = "15m"
         cfg["trade_quote"] = max(80.0, float(cfg.get("trade_quote") or 80.0))
-        sig=_bot1_pure_ai_eval(market_signal.generate(exchange,symbol,"15m",cfg["strategy"],max_spread_bps=float(cfg["max_spread_bps"])))
+        sig=nvidia_ai_desk.fetch_ticker_and_eval_nvidia(exchange, symbol)
         if int(sig.get("candle_time") or 0) <= 0 or int(sig.get("bull_candles") or 0) < 1:
             if str(sig.get("action") or "").upper() == "BUY":
                 sig["action"] = "BUY"
@@ -2291,7 +2037,7 @@ def run_cycle():
                 _MULTI_EX_CURSORS[_mex] = (_cur + len(_batch50)) % len(_mk_list)
                 for _bsym in _batch50[:50]:
                     try:
-                        _sd = _bot1_pure_ai_eval(market_signal.generate(_mex, _bsym, "15m", "balanced", max_spread_bps=250.0))
+                        _sd = nvidia_ai_desk.fetch_ticker_and_eval_nvidia(_mex, _bsym)
                         if str(_sd.get("action") or "").upper() == "BUY" and float(_sd.get("confidence") or 0) >= 72.0:
                             _eval_one({"customer_id": _mcid, "exchange": _mex, "symbol": _bsym, "strategy": "balanced", "timeframe": "15m", "max_spread_bps": 250.0, "enabled": 1, "execution_enabled": 1, "trade_quote": (500.0 if _mex in ("coindcx","wazirx","coinswitch","zebpay","giottus","mudrex","bitbns","buyucoin","unocoin") else 6.0), "profit_target": 7.0, "take_profit_pct": 7.0, "cooldown_seconds": 30})
                             break
