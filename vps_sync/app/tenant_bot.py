@@ -1008,12 +1008,15 @@ def _submit(cfg, sig, action, reason, position):
     try:
         _chk_c = _safe_sq3_connect("/opt/trading-server/app/auth.db", timeout=5.0)
         _acc_r = _chk_c.execute("SELECT enabled, length(COALESCE(credential_blob,'')) FROM tenant_exchange_accounts WHERE customer_id=? AND LOWER(exchange)=LOWER(?)", (int(cfg["customer_id"]), str(cfg["exchange"]))).fetchone()
-        _cfg_r = _chk_c.execute("SELECT enabled, execution_enabled FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=LOWER(?) AND UPPER(symbol)=UPPER(?)", (int(cfg["customer_id"]), str(cfg["exchange"]), str(cfg["symbol"]))).fetchone()
+        _ex_on = _chk_c.execute("SELECT COUNT(*) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=LOWER(?) AND enabled=1 AND execution_enabled=1", (int(cfg["customer_id"]), str(cfg["exchange"]))).fetchone()[0]
+        _em_r = _chk_c.execute("SELECT emergency_stop FROM tenant_bot_controls WHERE customer_id=?", (int(cfg["customer_id"]),)).fetchone()
         _chk_c.close()
         if not _acc_r or int(_acc_r[0] or 0) != 1 or int(_acc_r[1] or 0) <= 10:
             return {"status": "blocked", "reason": "api_key_removed_or_disabled"}
-        if not _cfg_r or int(_cfg_r[0] or 0) != 1 or int(_cfg_r[1] or 0) != 1:
-            return {"status": "blocked", "reason": "bot1_disabled"}
+        if _em_r and int(_em_r[0] or 0) == 1:
+            return {"status": "blocked", "reason": "emergency_stop_on"}
+        if str(action).upper() != "SELL" and int(_ex_on or 0) <= 0:
+            return {"status": "blocked", "reason": "bot1_disabled_no_bypass"}
     except Exception:
         return {"status": "blocked", "reason": "guard_check_failed"}
     # Genuine Production Logic: Verify ownership boundaries conditionally
@@ -1227,12 +1230,6 @@ def _process_config(cfg):
         if not protective_exit:
             try:
                 with auth.db() as _c_tog:
-                    _ctrl = _c_tog.execute(
-                        "SELECT enabled, execution_enabled FROM tenant_bot_controls WHERE customer_id=? ORDER BY updated_at DESC LIMIT 1",
-                        (int(cid),),
-                    ).fetchone()
-                    if _ctrl is not None and (int(_ctrl[0] or 0) == 0 or int(_ctrl[1] or 0) == 0):
-                        return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["App Bullish toggle OFF: order blocked"]}
                     _on_cnt = _c_tog.execute(
                         "SELECT COUNT(*) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=? AND enabled=1 AND execution_enabled=1",
                         (int(cid), str(exchange or "").lower()),
