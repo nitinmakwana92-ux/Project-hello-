@@ -261,8 +261,8 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
     if not market_rows:
         return []
 
-    by_vol = sorted(market_rows, key=lambda x: x["v24"], reverse=True)[:70]
-    by_chg = sorted(market_rows, key=lambda x: x["c24"], reverse=True)[:50]
+    by_vol = sorted(market_rows, key=lambda x: x["v24"], reverse=True)[:30]
+    by_chg = sorted(market_rows, key=lambda x: x["c24"], reverse=True)[:25]
     seen = set()
     full_snapshot = []
     for item in by_vol + by_chg:
@@ -282,7 +282,7 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
         req_body = {
             "model": model,
             "temperature": 0.15,
-            "max_tokens": 1100,
+            "max_tokens": 2600,
             "messages": [
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": json.dumps({"exchange": ex, "total_exchange_coins": len(market_rows), "coins": full_snapshot}, separators=(",", ":"))},
