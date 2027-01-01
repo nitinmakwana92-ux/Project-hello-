@@ -2174,8 +2174,15 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
         ) {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
                 // ── Header ──
+                var badgeRing by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        badgeRing = (badgeRing + 6f) % 360f
+                        kotlinx.coroutines.delay(16L)
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(28.dp).rotate(ring).background(Brush.sweepGradient(listOf(Color(0xFFFF1744), Color(0xFFFFEA00), Color(0xFF00E676), Color(0xFF2979FF), Color(0xFFFF1744))), CircleShape), contentAlignment = Alignment.Center) { 
+                    Box(Modifier.size(28.dp).rotate(badgeRing).background(Brush.sweepGradient(listOf(Color(0xFFFF1744), Color(0xFFFFEA00), Color(0xFF00E676), Color(0xFF2979FF), Color(0xFFFF1744))), CircleShape), contentAlignment = Alignment.Center) { 
                         Box(Modifier.size(20.dp).background(Color(0xFF0E1116), CircleShape), contentAlignment = Alignment.Center) { Text("🔐", fontSize = 11.sp) } 
                     }
                     Spacer(Modifier.width(10.dp))

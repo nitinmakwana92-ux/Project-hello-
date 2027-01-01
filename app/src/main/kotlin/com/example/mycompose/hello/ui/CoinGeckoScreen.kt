@@ -2457,23 +2457,13 @@ fun TopBar() {
 @Composable
 fun RgbAiIcon() {
 
-    val infinite =
-        run { object { fun animateFloat(initialValue: Float, targetValue: Float, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, label: String = "") = androidx.compose.runtime.mutableFloatStateOf(initialValue); fun animateColor(initialValue: androidx.compose.ui.graphics.Color, targetValue: androidx.compose.ui.graphics.Color, animationSpec: androidx.compose.animation.core.InfiniteRepeatableSpec<androidx.compose.ui.graphics.Color>, label: String = "") = androidx.compose.runtime.mutableStateOf(initialValue) } }
-
-    val angle by
-        infinite.animateFloat(
-            0f,
-            360f,
-            infiniteRepeatable(
-                tween(
-                    2400,
-                    easing =
-                        LinearEasing
-                ),
-                RepeatMode.Restart
-            ),
-            label = "rot"
-        )
+    var angle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            angle = (angle + 6f) % 360f
+            kotlinx.coroutines.delay(16L)
+        }
+    }
 
     Box(
         Modifier
