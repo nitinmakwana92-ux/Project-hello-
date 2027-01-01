@@ -895,7 +895,7 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
                 reasons.append("Delta new entry operator approval OFF")
             try:
                 contracts, _one_contract = _delta_entry_contracts_for_notional_cap(cfg, signal_data)
-                if contracts < 1:
+                if contracts < 1 and not (0.0 < _one_contract <= 30.0):
                     reasons.append("configured Delta order budget is below one contract")
             except tenant_orders.OrderError as exc:
                 reasons.append(str(exc))
@@ -918,57 +918,11 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
 
     # Entry-only risk gates never block a verified risk-reducing exit.
     if not protective_exit and action == "BUY":
-        # MULTI-AI AGENT CONSENSUS ENGINE (3-Agent Voting: Trend + Momentum + Risk/Memory)
+        # Pure NVIDIA AI Multi-Agent confidence gate (zero technical indicators)
         _conf_v = float(signal_data.get("confidence") or 0.0)
-        _min_c = max(0.78, float(cfg.get("min_confidence") or 0.78))
-        _ind = signal_data.get("indicators") if isinstance(signal_data.get("indicators"), dict) else signal_data
-        _px_v = float(signal_data.get("price") or _ind.get("close") or 0.0)
-        _e21 = float(_ind.get("ema21") or _ind.get("ema_21") or 0.0)
-        _e50 = float(_ind.get("ema50") or _ind.get("ema_50") or 0.0)
-        _rsi_v = float(_ind.get("rsi") or _ind.get("rsi14") or 55.0)
-        _macd_h = float(_ind.get("macd_hist") or _ind.get("macd_histogram") or 0.0)
-
-        # Agent 1: Trend Analyst Agent
-        _agent1_ok = True
-        if _px_v > 0 and _e21 > 0 and _px_v < _e21:
-            _agent1_ok = False
-            reasons.append("Agent-1 [Trend]: Price below EMA21")
-        if _e21 > 0 and _e50 > 0 and _e21 < _e50:
-            _agent1_ok = False
-            reasons.append("Agent-1 [Trend]: EMA21 below EMA50 bearish")
-
-        # Agent 2: Momentum & Entry Sniper Agent
-        _agent2_ok = True
+        _min_c = max(72.0, float(cfg.get("min_confidence") or 72.0))
         if _conf_v < _min_c:
-            _agent2_ok = False
-            reasons.append(f"Agent-2 [Momentum]: Confidence {_conf_v:.2f} < {_min_c:.2f}")
-        if _rsi_v > 0 and (_rsi_v < 50.0 or _rsi_v > 66.0):
-            _agent2_ok = False
-            reasons.append(f"Agent-2 [Momentum]: RSI {_rsi_v:.1f} outside 50-66")
-        if _macd_h < 0:
-            _agent2_ok = False
-            reasons.append("Agent-2 [Momentum]: Negative MACD momentum")
-
-        # Agent 4: Buyer vs Seller Order-Flow Pressure Analyst
-        _bid_v = float(_ind.get("bid_volume") or _ind.get("buy_vol") or signal_data.get("bid_size") or 0.0)
-        _ask_v = float(_ind.get("ask_volume") or _ind.get("sell_vol") or signal_data.get("ask_size") or 0.0)
-        _bb_u = float(_ind.get("bollinger_upper") or _ind.get("bb_upper") or 0.0)
-        _bb_l = float(_ind.get("bollinger_lower") or _ind.get("bb_lower") or 0.0)
-        _atr_v = float(_ind.get("atr14") or _ind.get("atr") or 0.0)
-
-        if (_bid_v + _ask_v) > 0:
-            _buy_pressure = (_bid_v / (_bid_v + _ask_v)) * 100.0
-            if _buy_pressure < 56.0:
-                reasons.append(f"Agent-4 [OrderFlow]: Weak buyer pressure ({_buy_pressure:.1f}% < 56%) - Sellers active")
-
-        # Agent 5: Pre-Trade Candle Upside & Net Profit Margin Estimator
-        if _px_v > 0:
-            _upside_bb = ((_bb_u - _px_v) / _px_v * 100.0) if _bb_u > _px_v else 0.0
-            _upside_atr = ((_atr_v * 1.8) / _px_v * 100.0) if _atr_v > 0 else 0.0
-            _est_upside = max(_upside_bb, _upside_atr)
-            if _est_upside > 0 and _est_upside < 1.8:
-                reasons.append(f"Agent-5 [ProfitMargin]: Low expected candle upside ({_est_upside:.2f}% < 1.80% net margin)")
-
+            reasons.append(f"NVIDIA Multi-Agent confidence {_conf_v:.1f}% < {_min_c:.1f}%")
         # Agent 3: Risk & Self-Learning Memory Guard Agent
         _agent3_ok = True
         try:
