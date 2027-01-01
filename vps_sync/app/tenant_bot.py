@@ -1910,7 +1910,6 @@ def _sweep_all_live_profit_exits(cid=4):
                 except Exception: pass
 
 def run_cycle():
-    _maintain_lifetime_ai_storage()
     for _scid in {int(r[0]) for r in _safe_sq3_connect('/opt/trading-server/app/auth.db', timeout=5.0).execute('SELECT DISTINCT customer_id FROM tenant_exchange_accounts WHERE enabled=1').fetchall()} or {4}:
         _sweep_all_live_profit_exits(_scid)
     init_db(); _sync_coindcx_all_markets(); reconcile_error_counts = reconcile_background()
