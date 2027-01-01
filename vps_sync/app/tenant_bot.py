@@ -1105,11 +1105,15 @@ def _submit(cfg, sig, action, reason, position):
             if position:
                 return None
             contracts, one_contract = _delta_entry_contracts_for_notional_cap(cfg, sig)
+            eff_notional = float(cfg["trade_quote"])
+            if contracts < 1 and one_contract > 0.0 and one_contract <= 30.0:
+                contracts = 1
+                eff_notional = max(eff_notional, round(one_contract * 1.05, 4))
             if contracts < 1:
                 raise tenant_orders.OrderError(400,
                     "Configured Delta maximum order notional is below one contract notional")
             payload={"symbol":sig["symbol"],"action":"BUY","contracts":contracts,"intent_id":intent,"reduce_only":False,
-                     "max_order_notional_usd":float(cfg["trade_quote"])}
+                     "max_order_notional_usd":eff_notional}
         else:
             if not position or float(position.get("signed_size") or 0) <= 0:
                 return None
