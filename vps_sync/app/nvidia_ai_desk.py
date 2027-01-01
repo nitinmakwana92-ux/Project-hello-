@@ -184,7 +184,14 @@ def fetch_ticker_and_eval_nvidia(exchange: str, symbol: str) -> dict:
     if px <= 0.0:
         return {"symbol": sym, "unified_symbol": sym, "exchange": ex, "price": 0.0, "action": "HOLD", "confidence": 0.0, "reason": "Waiting for live price", "ai_engine": "NVIDIA_MULTI_AGENT_ONLY"}
     res = evaluate_pure_nvidia_multi_agent(ex, sym, px, chg, vol)
-    res["unified_symbol"] = sym
+    if ex == "delta":
+        res["unified_symbol"] = sym
+    elif "/" not in sym and sym.endswith("INR") and len(sym) > 3:
+        res["unified_symbol"] = sym[:-3] + "/INR"
+    elif "/" not in sym and sym.endswith("USDT") and len(sym) > 4:
+        res["unified_symbol"] = sym[:-4] + "/USDT"
+    else:
+        res["unified_symbol"] = sym
     res["best_bid"] = bid or px
     res["best_ask"] = ask or px
     res["spread_bps"] = round(((ask - bid) / px) * 10000.0, 2) if (px > 0 and ask >= bid > 0) else 5.0
