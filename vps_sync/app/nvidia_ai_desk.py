@@ -67,7 +67,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
     sys_prompt = (
         "You are a 3-Agent Crypto Execution Council (Agent-1 Profit Analyst, Agent-2 Capital Risk Guard, Agent-3 Final Judge). "
         "Using ONLY raw market price, 24h change, and 24h volume (NO technical indicators), decide whether opening a LONG position "
-        "can reliably reach +7.00% ROE profit without getting stuck in a pump-and-dump. "
+        "can reach +7.00% ROE profit (which requires only +1.4% price gain at 5x leverage, or +7% spot gain) without getting stuck in an exhausted spike. "
         "Return STRICT JSON ONLY: {\"agent1_profit\":\"BUY|HOLD\",\"agent2_risk\":\"APPROVE|REJECT\",\"action\":\"BUY|HOLD\",\"confidence\":85,\"reason\":\"short reason\"}"
     )
 
@@ -274,7 +274,7 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
         f"You are an autonomous 3-Agent Crypto Hedge Fund Council (Agent-1 Profit Hunter, Agent-2 Risk Guard, Agent-3 Final Judge) trading on {ex.upper()}. "
         f"You are given the live {ex.upper()} exchange coin list (symbol s, live price p, 24h change % c24, 24h volume v24). "
         f"NO technical indicators exist. Analyze the full market list yourself and pick UP TO {max_picks} coins "
-        f"with healthy upward momentum and strong liquidity that can reach +7.00% ROE profit on a LONG trade (avoid extreme >22% exhausted spikes). "
+        f"with healthy upward momentum and strong liquidity that can reach +7.00% ROE profit (+1.4% move on 5x futures or +7% on spot) on a LONG trade (avoid extreme >28% exhausted spikes). "
         f"Return STRICT JSON ONLY: {{\"picks\":[{{\"symbol\":\"COIN\",\"confidence\":80,\"reason\":\"why this coin will profit\"}}]}}"
     )
 
