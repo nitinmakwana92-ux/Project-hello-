@@ -1227,6 +1227,12 @@ def _process_config(cfg):
         if not protective_exit:
             try:
                 with auth.db() as _c_tog:
+                    _ctrl = _c_tog.execute(
+                        "SELECT enabled, execution_enabled FROM tenant_bot_controls WHERE customer_id=? ORDER BY updated_at DESC LIMIT 1",
+                        (int(cid),),
+                    ).fetchone()
+                    if _ctrl is not None and (int(_ctrl[0] or 0) == 0 or int(_ctrl[1] or 0) == 0):
+                        return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["App Bullish toggle OFF: order blocked"]}
                     _on_cnt = _c_tog.execute(
                         "SELECT COUNT(*) FROM tenant_bot_configs WHERE customer_id=? AND LOWER(exchange)=? AND enabled=1 AND execution_enabled=1",
                         (int(cid), str(exchange or "").lower()),
