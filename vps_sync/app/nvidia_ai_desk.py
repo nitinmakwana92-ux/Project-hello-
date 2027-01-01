@@ -57,7 +57,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
             ],
         }
         req = urllib.request.Request(
-            "https://nvidia.com",
+            'https://integrate.api.nvidia.com/v1/chat/completions',
             data=json.dumps(req_body).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {api_key}",
