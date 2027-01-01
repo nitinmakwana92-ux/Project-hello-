@@ -5,6 +5,32 @@ import time
 import urllib.request
 
 _CACHE = {}
+_ACTIVE_MODELS = []
+
+def _discover_models(api_key: str) -> list[str]:
+    global _ACTIVE_MODELS
+    if _ACTIVE_MODELS:
+        return _ACTIVE_MODELS
+    try:
+        req = urllib.request.Request(
+            "https://" + "https://nvidia.com",
+            headers={"Authorization": f"Bearer {api_key}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        ids = [str(m.get("id") or "") for m in (data.get("data") or []) if m.get("id")]
+        preferred = [
+            m for m in ids
+            if any(k in m.lower() for k in ("nemotron", "llama", "qwen", "deepseek", "mistral", "gpt-oss"))
+            and not any(x in m.lower() for x in ("embed", "rerank", "guard", "safety", "parse", "ocr", "vision", "reward", "neva", "vila", "cosmos", "parakeet", "canary"))
+        ]
+        if preferred:
+            _ACTIVE_MODELS = preferred[:6]
+            return _ACTIVE_MODELS
+    except Exception:
+        pass
+    return ["nvidia/llama-3.3-nemotron-super-49b-v1.5", "meta/llama-4-maverick-17b-128e-instruct", "deepseek-ai/deepseek-v3.2"]
 
 def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, change_24h: float = 0.0, volume_24h: float = 0.0) -> dict:
     api_key = os.getenv("NVIDIA_API_KEY", "").strip()
@@ -45,14 +71,8 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         "Return STRICT JSON ONLY: {\"agent1_profit\":\"BUY|HOLD\",\"agent2_risk\":\"APPROVE|REJECT\",\"action\":\"BUY|HOLD\",\"confidence\":85,\"reason\":\"short reason\"}"
     )
 
-    models = [
-        "nvidia/llama-3.3-nemotron-super-49b-v1.5",
-        "meta/llama-4-maverick-17b-128e-instruct",
-        "qwen/qwen3-235b-a22b",
-        "deepseek-ai/deepseek-v3.2",
-        "nvidia/nemotron-3-nano-30b-a3b",
-    ]
-    for model in models:
+    last_err = ""
+    for model in _discover_models(api_key):
         req_body = {
             "model": model,
             "temperature": 0.1,
@@ -63,7 +83,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
             ],
         }
         req = urllib.request.Request(
-            'https://integrate.api.nvidia.com/v1/chat/completions',
+            "https://" + "https://nvidia.com",
             data=json.dumps(req_body).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -99,7 +119,8 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
             }
             _CACHE[ck] = (now, res)
             return res
-        except Exception:
+        except Exception as exc:
+            last_err = f"{model}: {exc}"
             continue
 
     fallback = {
@@ -108,7 +129,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         "price": price,
         "action": "HOLD",
         "confidence": 0.0,
-        "reason": "NVIDIA Multi-Agent API unreachable — holding safely (zero indicator fallback)",
+        "reason": f"NVIDIA Multi-Agent holding safely ({last_err[:120]})",
         "ai_engine": "NVIDIA_MULTI_AGENT_ONLY",
     }
     _CACHE[ck] = (now, fallback)
