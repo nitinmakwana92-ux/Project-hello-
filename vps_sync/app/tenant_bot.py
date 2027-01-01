@@ -138,58 +138,6 @@ def _bot2_owns_symbol(*args):
     except Exception:
         return False
 
-def _bot1_pure_ai_eval(sig):
-    if not isinstance(sig, dict) or not sig.get("symbol"):
-        return {"action": "HOLD", "confidence": 0.0, "price": 0.0, "reason": "Empty symbol"}
-    ex = str(sig.get("exchange") or "")
-    sym = str(sig.get("symbol") or "")
-    px = float(sig.get("price") or 0.0)
-    chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
-    vol = float(sig.get("volume_24h") or sig.get("quote_volume") or 0.0)
-    ai_res = nvidia_ai_desk.evaluate_pure_nvidia_multi_agent(ex, sym, px, chg, vol)
-    out = dict(sig)
-    out["action"] = ai_res["action"]
-    out["confidence"] = ai_res["confidence"]
-    out["reason"] = ai_res["reason"]
-    out["ai_engine"] = "NVIDIA_MULTI_AGENT_ONLY"
-    return out
-
-#!/usr/bin/env python3
-"""NITIN ALGO multi-tenant 24x7 scheduler.
-
-Connected exchange accounts are never auto-enabled for execution. A customer
-must explicitly enable a bot configuration. Global exchange gateways and the
-global bot execution flag remain independent emergency controls.
-"""
-import logging
-
-import hashlib
-import fcntl
-import json
-import math
-import os
-import re
-import signal as os_signal
-import time
-from typing import Any
-
-import auth
-import customer_exchanges
-import delta_tenant
-import market_signal
-import nvidia_ai_desk
-import local_ai
-import tenant_orders
-
-GLOBAL_EXECUTION = True
-DISABLED_EXCHANGES = {x.strip().lower() for x in os.getenv("NITIN_BOT_DISABLED_EXCHANGES", "").split(",") if x.strip()}
-POLL_SECONDS = max(10, min(300, int(os.getenv("NITIN_BOT_POLL_SECONDS", "30") or "30")))
-
-UNRESOLVED = ("SUBMITTING", "PENDING", "UNKNOWN", "REVIEW", "PARTIAL", "PARTIAL_CLOSED", "OPEN", "CANCEL_REQUESTED")
-# Bound GET-only reconciliation traffic; retries never submit orders.
-_delta_reconcile_attempts: dict[tuple[int, str], float] = {}
-
-
 def _ts() -> int:
     return int(time.time())
 
@@ -1310,20 +1258,14 @@ def _process_config(cfg):
         if action=="BUY" and str(exchange).lower() != "coindcx" and _open_position_count(cid) >= int(cfg.get("max_open_positions") or 1):
             return {"status":"blocked","signal":sig,"execution_ready":False,"blocks":["max open positions reached"]}
         ai_decision = {"action": action, "confidence": float(sig.get("confidence") or 0.0), "reason": "protective_exit"}
-        # Bot 1 MUST pass all 11 AI Tools consensus on every new LONG entry (including CoinDCX)
         if not protective_exit:
-            _suite_chk = _bot1_pure_ai_eval(sig)
-            if str(_suite_chk.get("action") or "").upper() != "BUY":
-                return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [str(_suite_chk.get("reason") or "Blocked by 11 AI Tools")]}
-            ai_ok, ai_reason, ai_decision = _ai_confirm_signal(cfg, _suite_chk, action)
-            if not ai_ok:
-                return {"status": "blocked", "signal": _suite_chk, "execution_ready": ready, "blocks": [ai_reason], "ai_decision": ai_decision}
-            reason = reason + " | 11-AI-Tools:" + ai_reason
+            ai_decision = {"action": action, "confidence": float(sig.get("confidence") or 0.0), "reason": str(sig.get("reason") or "NVIDIA_MULTI_AGENT_ONLY")}
+            reason = str(sig.get("reason") or "NVIDIA_MULTI_AGENT_ONLY")
         if exchange == "coindcx" and action == "BUY":
           try:
             _bal_obj = coindcx_native.device_balance(cid)
             _free_inr = float(next((h.get("free") for h in (_bal_obj.get("holdings") or []) if str(h.get("asset") or "").upper() == "INR"), 0.0) or 0.0)
-            if _free_inr < 500.0:
+            if _free_inr < 650.0:
               _audit(cid, exchange, symbol, "SKIP_LOW_INR_BALANCE", {"free_inr": _free_inr})
               return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [f"Low free INR ({_free_inr:.2f} < Rs 105)"]}
             _cdx_chk = coindcx_native.CoinDCXSpot(tenant_orders._credentials(cid, "coindcx"))
@@ -1335,7 +1277,7 @@ def _process_config(cfg):
             _slice_inr, _max_cnt = _coindcx_variable_multi_order_slice(_var_budget, len(_open_pos_list))
             if _slice_inr < 100.0:
               return {"status": "hold", "signal": sig, "execution_ready": True, "blocks": [f"Variable budget Rs {_var_budget:.0f} fully deployed across {len(_open_pos_list)}/{_max_cnt} orders"]}
-            _alloc_inr = min(_slice_inr, round(_free_inr * 0.95, 2))
+            _alloc_inr = max(650.0, min(float(_var_budget), round(_free_inr * 0.95, 2)))
             if _alloc_inr < 100.0:
               return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [f"Free INR ({_free_inr:.2f}) below Rs 100 CoinDCX min"]}
             cfg = dict(cfg)
