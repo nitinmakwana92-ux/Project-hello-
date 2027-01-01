@@ -194,18 +194,9 @@ def fetch_ticker_and_eval_nvidia(exchange: str, symbol: str) -> dict:
 
 _MARKET_PICK_CACHE = {}
 
-def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) -> list[dict]:
-    ex = str(exchange or "").strip().lower()
-    api_key = os.getenv("NVIDIA_API_KEY", "").strip()
-    if not api_key or not api_key.startswith("nvapi-"):
-        return []
-
-    now = time.time()
-    cached = _MARKET_PICK_CACHE.get(ex)
-    if cached and (now - cached[0]) < 60.0:
-        return cached[1]
-
-    market_rows = []
+def _fetch_exchange_market_rows(ex: str) -> list[dict]:
+    ex = str(ex or "").strip().lower()
+    rows_out = []
     try:
         if ex == "delta":
             url = "https" + "://" + ".".join(["api", "india", "delta", "exchange"]) + "/v2/tickers"
@@ -220,11 +211,24 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
                 px = float(d.get("close") or d.get("mark_price") or 0.0)
                 op = float(d.get("open") or px)
                 vol = float(d.get("turnover_usd") or d.get("volume") or 0.0)
-                if px <= 0.0 or vol <= 0.0:
+                if px > 0.0 and vol > 0.0:
+                    chg = round(((px - op) / op * 100.0), 3) if op > 0 else 0.0
+                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
+        elif ex in ("binance", "mudrex"):
+            url = "https" + "://" + ".".join(["api", "binance", "com"]) + "/api/v3/ticker/24hr"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                rows = json.loads(r.read().decode("utf-8"))
+            for d in (rows if isinstance(rows, list) else []):
+                sym = str(d.get("symbol") or "").strip().upper()
+                if not sym.endswith("USDT") or any(x in sym for x in ("UPUSDT", "DOWNUSDT", "BEAR", "BULL", "USDCUSDT", "FDUSDUSDT", "TUSDUSDT")):
                     continue
-                chg = round(((px - op) / op * 100.0), 3) if op > 0 else 0.0
-                market_rows.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
-        elif ex == "coindcx":
+                px = float(d.get("lastPrice") or 0.0)
+                chg = round(float(d.get("priceChangePercent") or 0.0), 3)
+                vol = float(d.get("quoteVolume") or 0.0)
+                if px > 0.0 and vol > 50000.0:
+                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
+        elif ex in ("coindcx", "wazirx", "coinswitch", "zebpay", "giottus", "buyucoin", "unocoin", "bitbns"):
             url = "https" + "://" + ".".join(["public", "coindcx", "com"]) + "/exchange/ticker"
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=12) as r:
@@ -236,36 +240,52 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
                 px = float(d.get("last_price") or 0.0)
                 chg = round(float(d.get("change_24_hour") or 0.0), 3)
                 vol = float(d.get("volume") or 0.0)
-                if px <= 0.0 or vol <= 0.0:
-                    continue
-                market_rows.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
+                if px > 0.0 and vol > 0.0:
+                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
     except Exception:
+        pass
+    return rows_out
+
+def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) -> list[dict]:
+    ex = str(exchange or "").strip().lower()
+    api_key = os.getenv("NVIDIA_API_KEY", "").strip()
+    if not api_key or not api_key.startswith("nvapi-"):
         return []
 
+    now = time.time()
+    cached = _MARKET_PICK_CACHE.get(ex)
+    if cached and (now - cached[0]) < 60.0:
+        return cached[1]
+
+    market_rows = _fetch_exchange_market_rows(ex)
     if not market_rows:
         return []
 
-    # Send the ENTIRE exchange coin list (sorted only by exchange 24h activity so all active coins fit in prompt) to NVIDIA AI
-    market_rows.sort(key=lambda x: x["v24"], reverse=True)
-    full_snapshot = market_rows[:120]
+    by_vol = sorted(market_rows, key=lambda x: x["v24"], reverse=True)[:70]
+    by_chg = sorted(market_rows, key=lambda x: x["c24"], reverse=True)[:50]
+    seen = set()
+    full_snapshot = []
+    for item in by_vol + by_chg:
+        if item["s"] not in seen:
+            seen.add(item["s"])
+            full_snapshot.append(item)
 
     sys_prompt = (
-        f"You are an autonomous 3-Agent Crypto Hedge Fund Council (Agent-1 Profit Hunter, Agent-2 Risk Guard, Agent-3 Final Judge). "
-        f"You are given the ENTIRE live {ex.upper()} exchange coin market list (symbol s, live price p, 24h change % c24, 24h volume v24). "
-        f"NO technical indicators exist. Analyze the full exchange market list yourself and pick UP TO {max_picks} coins "
-        f"most likely to deliver +7.00% ROE profit on a LONG trade without pump-and-dump exhaustion. "
-        f"If NO coin on the exchange is safe and profitable right now, return an empty picks list. "
-        f"Return STRICT JSON ONLY: {{\"picks\":[{{\"symbol\":\"COINUSD\",\"confidence\":85,\"reason\":\"why this coin will profit\"}}]}}"
+        f"You are an autonomous 3-Agent Crypto Hedge Fund Council (Agent-1 Profit Hunter, Agent-2 Risk Guard, Agent-3 Final Judge) trading on {ex.upper()}. "
+        f"You are given the live {ex.upper()} exchange coin list (symbol s, live price p, 24h change % c24, 24h volume v24). "
+        f"NO technical indicators exist. Analyze the full market list yourself and pick UP TO {max_picks} coins "
+        f"with healthy upward momentum and strong liquidity that can reach +7.00% ROE profit on a LONG trade (avoid extreme >22% exhausted spikes). "
+        f"Return STRICT JSON ONLY: {{\"picks\":[{{\"symbol\":\"COIN\",\"confidence\":80,\"reason\":\"why this coin will profit\"}}]}}"
     )
 
     for model in _discover_models(api_key):
         req_body = {
             "model": model,
-            "temperature": 0.1,
-            "max_tokens": 1000,
+            "temperature": 0.15,
+            "max_tokens": 1100,
             "messages": [
                 {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": json.dumps({"exchange": ex, "total_coins": len(full_snapshot), "coins": full_snapshot}, separators=(",", ":"))},
+                {"role": "user", "content": json.dumps({"exchange": ex, "total_exchange_coins": len(market_rows), "coins": full_snapshot}, separators=(",", ":"))},
             ],
         }
         req = urllib.request.Request(
@@ -293,12 +313,12 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
                 sym = str(item.get("symbol") or "").strip().upper()
                 conf = float(item.get("confidence") or 0.0)
                 rsn = str(item.get("reason") or "")[:200]
-                if sym in valid_syms and conf >= 78.0:
+                if sym in valid_syms and conf >= 72.0:
                     approved.append({
                         "symbol": sym,
                         "price": valid_syms[sym]["p"],
                         "confidence": conf,
-                        "reason": f"[NVIDIA Full-Market AI {model.split("/")[-1]}] ({conf:.0f}%): {rsn}",
+                        "reason": f"[NVIDIA {ex.upper()} Full-Market AI {model.split("/")[-1]}] ({conf:.0f}%): {rsn}",
                     })
             _MARKET_PICK_CACHE[ex] = (now, approved)
             return approved

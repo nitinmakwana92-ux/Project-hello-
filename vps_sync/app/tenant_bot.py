@@ -1943,11 +1943,11 @@ def run_cycle():
             if int(_r.get("enabled") or 0) == 1 and int(_r.get("execution_enabled") or 0) == 1 and _key not in _seen_cust_ex:
                 _seen_cust_ex[_key] = dict(_r)
         for (_cid, _ex), _base in _seen_cust_ex.items():
-            if _ex in ("delta", "coindcx"):
+            if _ex in ("delta", "binance", "mudrex", "coindcx", "wazirx", "coinswitch", "zebpay", "giottus", "buyucoin", "unocoin", "bitbns"):
                 for _pk in nvidia_ai_desk.ai_pick_profitable_coins_from_exchange(_ex, max_picks=5):
                     _nr = dict(_base)
                     _nr["symbol"] = _pk["symbol"]
-                    _nr["trade_quote"] = max(6.0, float(_base.get("trade_quote") or 6.0)) if _ex == "delta" else max(500.0, float(_base.get("trade_quote") or 500.0))
+                    _nr["trade_quote"] = max(6.0, float(_base.get("trade_quote") or 6.0)) if _ex in ("delta", "binance", "mudrex") else max(500.0, float(_base.get("trade_quote") or 500.0))
                     _nr["stop_loss_pct"] = 0.0
                     _nr["take_profit_pct"] = 7.0
                     _nr["profit_target"] = 7.0
