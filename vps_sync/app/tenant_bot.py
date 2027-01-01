@@ -1934,6 +1934,33 @@ def run_cycle():
           ))
           AND c.active=1 AND l.active=1 AND l.expires_at>? AND a.enabled=1
           ORDER BY b.customer_id,b.exchange,b.symbol''',(now,)).fetchall()
+    rows = [dict(r) for r in rows]
+    try:
+        _ai_rows = []
+        _seen_cust_ex = {}
+        for _r in rows:
+            _key = (int(_r["customer_id"]), str(_r["exchange"]).lower())
+            if int(_r.get("enabled") or 0) == 1 and int(_r.get("execution_enabled") or 0) == 1 and _key not in _seen_cust_ex:
+                _seen_cust_ex[_key] = dict(_r)
+        for (_cid, _ex), _base in _seen_cust_ex.items():
+            if _ex in ("delta", "coindcx"):
+                for _pk in nvidia_ai_desk.ai_pick_profitable_coins_from_exchange(_ex, max_picks=5):
+                    _nr = dict(_base)
+                    _nr["symbol"] = _pk["symbol"]
+                    _nr["trade_quote"] = max(6.0, float(_base.get("trade_quote") or 6.0)) if _ex == "delta" else max(500.0, float(_base.get("trade_quote") or 500.0))
+                    _nr["stop_loss_pct"] = 0.0
+                    _nr["take_profit_pct"] = 7.0
+                    _nr["profit_target"] = 7.0
+                    _nr["allow_short"] = 0
+                    _ai_rows.append(_nr)
+            else:
+                for _r in rows:
+                    if int(_r["customer_id"]) == _cid and str(_r["exchange"]).lower() == _ex:
+                        _ai_rows.append(_r)
+        _open_only = [r for r in rows if (int(r["customer_id"]), r["exchange"], str(r["symbol"]).upper()) not in {(int(x["customer_id"]), x["exchange"], str(x["symbol"]).upper()) for x in _ai_rows}]
+        rows = _open_only + _ai_rows
+    except Exception:
+        pass
     global _CDX_BATCH_OFFSET
     try:
         _CDX_BATCH_OFFSET
