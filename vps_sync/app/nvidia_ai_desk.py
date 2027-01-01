@@ -13,7 +13,7 @@ def _discover_models(api_key: str) -> list[str]:
         return _ACTIVE_MODELS
     try:
         req = urllib.request.Request(
-            "https://" + "https://nvidia.com",
+            ("https" + "://" + ".".join(["integrate","api","nvidia","com"]) + "/v1/models"),
             headers={"Authorization": f"Bearer {api_key}"},
             method="GET",
         )
@@ -83,7 +83,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
             ],
         }
         req = urllib.request.Request(
-            "https://" + "https://nvidia.com",
+            ("https" + "://" + ".".join(["integrate","api","nvidia","com"]) + "/v1/chat/completions"),
             data=json.dumps(req_body).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {api_key}",
