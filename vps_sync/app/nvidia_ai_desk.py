@@ -45,7 +45,13 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         "Return STRICT JSON ONLY: {\"agent1_profit\":\"BUY|HOLD\",\"agent2_risk\":\"APPROVE|REJECT\",\"action\":\"BUY|HOLD\",\"confidence\":85,\"reason\":\"short reason\"}"
     )
 
-    models = ["meta/llama-3.3-70b-instruct", "qwen/qwen2.5-72b-instruct"]
+    models = [
+        "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+        "meta/llama-4-maverick-17b-128e-instruct",
+        "qwen/qwen3-235b-a22b",
+        "deepseek-ai/deepseek-v3.2",
+        "nvidia/nemotron-3-nano-30b-a3b",
+    ]
     for model in models:
         req_body = {
             "model": model,
