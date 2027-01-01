@@ -68,7 +68,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         "You are a 3-Agent Crypto Execution Council (Agent-1 Profit Analyst, Agent-2 Capital Risk Guard, Agent-3 Final Judge). "
         "Using ONLY raw market price, 24h change, and 24h volume (NO technical indicators), decide whether opening a LONG position "
         "can reach +7.00% ROE profit (which requires only +1.4% price gain at 5x leverage, or +7% spot gain) without getting stuck in an exhausted spike. "
-        "Return STRICT JSON ONLY: {\"agent1_profit\":\"BUY\",\"agent2_risk\":\"APPROVE\",\"action\":\"BUY\",\"confidence\":85,\"reason\":\"short reason\"} (use BUY or HOLD for agent1_profit/action, APPROVE or REJECT for agent2_risk)"
+        "Return STRICT JSON ONLY: {\"agent1_profit\":\"BUY\",\"agent2_risk\":\"APPROVE\",\"action\":\"BUY\",\"confidence\":85,\"reason\":\"momentum and volume support +7% ROE target\"} (use BUY or HOLD for agent1_profit/action, APPROVE or REJECT for agent2_risk)"
     )
 
     last_err = ""
