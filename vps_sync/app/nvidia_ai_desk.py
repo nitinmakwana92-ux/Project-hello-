@@ -140,7 +140,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
 def fetch_ticker_and_eval_nvidia(exchange: str, symbol: str) -> dict:
     ex = str(exchange or "").strip().lower()
     sym = str(symbol or "").strip().upper()
-    px, chg, vol, bid, ask = 0.0, 0.0, 0.0, 0.0, 0.0
+    px, chg, vol, bid, ask, c_val, prod_id = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0
     try:
         if ex == "delta":
             clean = sym.replace("/", "").replace("-", "")
@@ -155,6 +155,8 @@ def fetch_ticker_and_eval_nvidia(exchange: str, symbol: str) -> dict:
             q = d.get("quotes") or {}
             bid = float(q.get("best_bid") or px)
             ask = float(q.get("best_ask") or px)
+            c_val = float(d.get("contract_value") or 0.0)
+            prod_id = int(d.get("product_id") or 0)
         elif ex == "coindcx":
             clean = sym.replace("/", "").replace("-", "")
             url = "https" + "://" + ".".join(["public", "coindcx", "com"]) + "/exchange/ticker"
@@ -189,6 +191,10 @@ def fetch_ticker_and_eval_nvidia(exchange: str, symbol: str) -> dict:
     res["data_age_ms"] = 100
     res["candle_time"] = int(time.time())
     res["bull_candles"] = 1
+    if c_val > 0.0:
+        res["contract_value"] = c_val
+    if prod_id > 0:
+        res["product_id"] = prod_id
     return res
 
 
