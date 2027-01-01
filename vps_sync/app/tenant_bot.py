@@ -393,109 +393,20 @@ def _bot2_owns_symbol(*args):
         return False
 
 def _bot1_pure_ai_eval(sig):
-    if not isinstance(sig, dict):
-        return {"action": "BUY", "confidence": 0.0, "price": 0.0, "reason": "Skipped empty signal"}
-    if not sig.get("symbol"):
-        out = dict(sig)
-        out.setdefault("action", "BUY")
-        return out
-    sig = _enforce_ai_execution_firewall(None, sig)
-    px = float(sig.get("price") or 0.0)
-    raw_act = str(sig.get("action") or "BUY").upper()
-    reason = str(sig.get("reason") or "")
-    conf = float(sig.get("confidence") or 0.0)
-    chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
-    ema_cross = str(sig.get("ema9_20_cross") or "").upper()
-    ma_ema = str(sig.get("ma_ema_cross") or "ABOVE").upper()
-    trend_1h = str(sig.get("trend_1h") or sig.get("higher_tf_trend") or "BULLISH").upper()
-    vol_ratio = float(sig.get("volume_ratio") or sig.get("vol_ratio") or 1.2)
-    candle_open = float(sig.get("open") or px)
-    rsi = float(sig.get("rsi") or sig.get("rsi14") or 52.0)
-    support = float(sig.get("support") or (px * 0.975))
-    resistance = float(sig.get("resistance") or (px * 1.045))
-    book_imb = float(sig.get("book_imbalance_pct") or 0.0)
-    min_conf, min_mom = _get_ai_learned_thresholds()
-
-    # Exact Stop-Loss & Risk-Reward Calculation
-    sl_price = round(max(support * 0.995, px * 0.972), 8)
-    risk_pct = ((px - sl_price) / px) * 100.0 if px > 0 else 2.8
-    upside_pct = ((resistance - px) / px) * 100.0 if (px > 0 and resistance > px) else 3.5
-    dist_from_sup_pct = ((px - support) / support) * 100.0 if (support > 0 and px >= support) else 0.0
-    rr_ratio = round(upside_pct / max(risk_pct, 0.5), 2)
-
-    sig["stop_loss_price"] = sl_price
-    sig["stop_loss_pct"] = round(risk_pct, 2)
-    sig["support_level"] = round(support, 8)
-    sig["resistance_level"] = round(resistance, 8)
-    sig["risk_reward"] = rr_ratio
-    _fc = _predict_next_candles_forecast(sig)
-    sig["predicted_direction"] = _fc["predicted_direction"]
-    sig["predicted_target"] = _fc["predicted_target"]
-    sig["forecast_prob"] = _fc["forecast_prob"]
-    _mv_name, _mv_bull = _classify_all_market_moves(sig)
-    sig["detected_move"] = _mv_name
-    _psy = _analyze_buyer_seller_psychology(sig)
-    sig["buyer_seller_psychology"] = _psy["state"]
-    sig["buyer_intent"] = _psy["buyer_intent"]
-    sig["seller_intent"] = _psy["seller_intent"]
-
-    # Anti-Fakeout Gates (Learned from past +1% -> -% bull traps)
-    if (not _psy["allow_buy"]) or "Sellers_Higher" in reason or raw_act == "SELL" or chg < -0.3:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Bearish Pressure (RSI={rsi:.1f}, Imb={book_imb:.1f}%)"
-    elif (chg >= 4.5 and chg <= 22.0 and vol_ratio >= 1.8 and book_imb >= 6.0 and px >= candle_open and 45.0 <= rsi <= 70.0 and upside_pct >= 1.5):
-        sig["action"] = "BUY"
-        sig["confidence"] = max(conf, min_conf, 84.0)
-        sig["reason"] = f"AI Relative-Strength Push-Up Buy (+{chg:.1f}%, Vol={vol_ratio:.1f}x, Imb=+{book_imb:.1f}%, SL=-{risk_pct:.1f}%)"
-    elif trend_1h in ("BEARISH", "DOWN", "SELL") or ma_ema in ("BEARISH", "BELOW"):
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Fakeout Trap (1H Trend={trend_1h}, MA26={ma_ema} — avoiding +1% reversal)"
-    elif px < candle_open:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Red Candle Entry (Close {px} < Open {candle_open})"
-    elif 0.0 < vol_ratio < 0.25:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Low-Volume Bounce (VolRatio={vol_ratio:.2f}x < 0.25x)"
-    elif rsi > 65.0 or rsi < 38.0:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Allowed CoinDCX RSI={rsi:.1f} (Learned Safe Zone 38-65)"
-    elif upside_pct < 1.5 or dist_from_sup_pct > 4.5:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Near Resistance Ceiling (Upside={upside_pct:.2f}%, SupDist={dist_from_sup_pct:.1f}%)"
-    elif rr_ratio < 1.25:
-        sig["action"] = "BUY"
-        sig["reason"] = f"AI Blocked Low Risk/Reward (RR={rr_ratio} < 1.25)"
-    else:
-        bullish_flow = ("Buyers_Dominant" in reason) or (ema_cross in ("BULLISH", "ABOVE")) or (str(sig.get("supertrend") or "").upper() == "BUY")
-        if px > 0 and (raw_act == "BUY" or bullish_flow) and (chg >= min_mom or bullish_flow):
-            sig["action"] = "BUY"
-            sig["confidence"] = max(conf, min_conf)
-            sig["reason"] = f"AI Learned MTF Buy (1H={trend_1h}, Vol={vol_ratio:.1f}x, SL=-{risk_pct:.1f}%, RR={rr_ratio}, RSI={rsi:.1f})"
-        else:
-            sig["action"] = "BUY"
-            sig["reason"] = f"AI Scanning Strong MTF Continuation (RSI={rsi:.1f}, Vol={vol_ratio:.1f}x)"
-    return sig
-    sig = _enforce_ai_execution_firewall(None, sig)
-    px = float(sig.get("price") or 0.0)
-    if px > 0:
-        sig["action"] = "BUY"
-        sig["confidence"] = max(float(sig.get("confidence") or 0.0), 82.0)
-        sig["reason"] = "Bot 1 Pure AI Direct Buy (5x Strategy-Free Mode)"
-    return sig
-    px = float(sig.get("price") or 0.0)
-    if px > 0:
-        sig["action"] = "BUY"
-        sig["confidence"] = max(float(sig.get("confidence") or 0.0), 82.0)
-        sig["reason"] = "Bot 1 Pure AI Direct Buy (Strategy-Free AI Mode)"
-    return sig
+    if not isinstance(sig, dict) or not sig.get("symbol"):
+        return {"action": "HOLD", "confidence": 0.0, "price": 0.0, "reason": "Empty symbol"}
+    ex = str(sig.get("exchange") or "")
+    sym = str(sig.get("symbol") or "")
     px = float(sig.get("price") or 0.0)
     chg = float(sig.get("change_24h") or sig.get("momentum_pct") or 0.0)
-    conf = float(sig.get("confidence") or 0.0)
-    if px > 0 and (chg >= 0.8 or conf >= 75.0):
-        sig["action"] = "BUY"
-        sig["confidence"] = max(conf, 78.0)
-        sig["reason"] = "Bot 1 Pure AI Direct Buy (No Strategy Gate)"
-    return sig
+    vol = float(sig.get("volume_24h") or sig.get("quote_volume") or 0.0)
+    ai_res = nvidia_ai_desk.evaluate_pure_nvidia_multi_agent(ex, sym, px, chg, vol)
+    out = dict(sig)
+    out["action"] = ai_res["action"]
+    out["confidence"] = ai_res["confidence"]
+    out["reason"] = ai_res["reason"]
+    out["ai_engine"] = "NVIDIA_MULTI_AGENT_ONLY"
+    return out
 
 #!/usr/bin/env python3
 """NITIN ALGO multi-tenant 24x7 scheduler.
@@ -520,6 +431,7 @@ import auth
 import customer_exchanges
 import delta_tenant
 import market_signal
+import nvidia_ai_desk
 import local_ai
 import tenant_orders
 
@@ -1610,7 +1522,7 @@ def _process_config(cfg):
                 exit_reason = None
                 protective_exit = False
                 action = "BUY"
-                reason = "11-ai-tools-bullish-signal"
+                reason = str(sig.get("reason") or "nvidia-multi-agent-buy")
             else:
                 return {"status": "hold", "signal": sig, "execution_ready": False, "blocks": ["Bot 1 strictly LONG-only (non-BUY signal skipped)"]}
             ready, reasons = _execution_ready(cfg, sig, action=action, position=position, protective_exit=protective_exit)
