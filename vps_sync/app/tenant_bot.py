@@ -1,4 +1,39 @@
 from __future__ import annotations
+import os
+import sys
+import json
+import time
+import math
+import re
+import sqlite3
+import threading
+import hashlib
+import hmac
+import uuid
+import urllib.request
+import urllib.parse
+import urllib.error
+from datetime import datetime, timezone
+import logging
+import fcntl
+import signal as os_signal
+from typing import Any
+import auth
+import customer_exchanges
+import delta_tenant
+import market_signal
+import nvidia_ai_desk
+import local_ai
+import tenant_orders
+
+GLOBAL_EXECUTION = True
+DISABLED_EXCHANGES = {x.strip().lower() for x in os.getenv("NITIN_BOT_DISABLED_EXCHANGES", "").split(",") if x.strip()}
+POLL_SECONDS = max(10, min(300, int(os.getenv("NITIN_BOT_POLL_SECONDS", "30") or "30")))
+
+UNRESOLVED = ("SUBMITTING", "PENDING", "UNKNOWN", "REVIEW", "PARTIAL", "PARTIAL_CLOSED", "OPEN", "CANCEL_REQUESTED")
+_delta_reconcile_attempts: dict[tuple[int, str], float] = {}
+import os
+import sys
 import py_compile
 
 # _SAFE_SQLITE_LOCK_V1: Allow 20 parallel threads with zero SQLite write collisions permanently
