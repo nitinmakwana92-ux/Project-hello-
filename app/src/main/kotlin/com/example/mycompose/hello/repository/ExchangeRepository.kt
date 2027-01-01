@@ -2046,7 +2046,7 @@ fun AccountApiDialogV2(viewModel: com.example.mycompose.hello.viewmodel.TradingV
     LaunchedEffect(phase) {
         if (phase == "connecting") {
             while (true) {
-                ring = (ring + 12f) % 360f
+                ring = (ring + 4f) % 360f
                 kotlinx.coroutines.delay(16L)
             }
         } else {
@@ -2540,15 +2540,10 @@ fun ExchangeDetailPanel(
                 Text(if (myIp.isNotBlank())"🌐 current egress IP $myIp • Delta whitelist status"else"🔄 IP detect ho raha hai…", color = if (myIp.isNotBlank()) Color(0xFF0ECB81) else Color(0xFFFFB300), fontSize = 9.sp) 
             }
             when (phase) {
- "connecting"-> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(22.dp).rotate(ring).background(Brush.sweepGradient(listOf(Color(0xFFFF8A1E), Color(0xFF00E676), Color.Transparent)), CircleShape))
-                        Box(Modifier.size(14.dp).rotate(-ring * 1.5f).background(Color(0xFF050505), CircleShape), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(6.dp).background(Color(0xFF00E676), CircleShape))
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text("Signing with ${sel.name}…", color = Color(0xFFFF8A1E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+ "connecting"-> Row(verticalAlignment = Alignment.CenterVertically) { 
+                    Box(Modifier.size(16.dp).rotate(ring).background(Brush.sweepGradient(listOf(Color(0xFFFF8A1E), Color.Transparent)), CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Signing with ${sel.name}…", color = Color(0xFFFF8A1E), fontSize = 11.sp) 
                 }
  "done"-> Text(result, color = if (result.startsWith("✅")) Color(0xFF0ECB81) else if (result.startsWith("❌")) Color(0xFFF6465D) else Color(0xFFFFB300), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
