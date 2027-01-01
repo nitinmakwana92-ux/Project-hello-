@@ -76,7 +76,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         req_body = {
             "model": model,
             "temperature": 0.1,
-            "max_tokens": 220,
+            "max_tokens": 900,
             "messages": [
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": json.dumps(payload, separators=(",", ":"))},
@@ -94,7 +94,8 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
         try:
             with urllib.request.urlopen(req, timeout=18) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            txt = data["choices"][0]["message"]["content"].strip()
+            _msg = data["choices"][0]["message"]
+            txt = str(_msg.get("content") or _msg.get("reasoning_content") or "").strip()
             if "</think>" in txt:
                 txt = txt.split("</think>", 1)[-1]
             txt = txt.replace("```json", "").replace("```", "").strip()
