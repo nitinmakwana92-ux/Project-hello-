@@ -923,22 +923,6 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
         _min_c = max(85.0, float(cfg.get("min_confidence") or 85.0))
         if _conf_v < _min_c:
             reasons.append(f"NVIDIA Multi-Agent confidence {_conf_v:.1f}% < {_min_c:.1f}%")
-        # Agent 3: Risk & Self-Learning Memory Guard Agent
-        _agent3_ok = True
-        try:
-            import json as _jm, time as _tm
-            _mem_d = _jm.loads(open("/opt/trading-server/app/ai_trade_memory.json", encoding="utf-8").read())
-            _mk = f"{str(cfg.get('exchange','')).lower()}:{str(cfg.get('symbol','')).upper()}"
-            _mr = _mem_d.get(_mk) or {}
-            if int(_mr.get("block_until") or 0) > int(_tm.time()):
-                _agent3_ok = False
-                reasons.append("Agent-3 [RiskGuard]: 2h loss cooldown active")
-            elif int(_mr.get("losses") or 0) >= 2 and int(_mr.get("wins") or 0) == 0:
-                _agent3_ok = False
-                reasons.append("Agent-3 [RiskGuard]: Blocked due to past losses")
-        except Exception:
-            pass
-
         daily = _daily_realized(cfg["customer_id"], cfg["exchange"], cfg["symbol"])
         if float(cfg["max_daily_loss_quote"]) > 0 and daily <= -float(cfg["max_daily_loss_quote"]):
             _agent3_ok = False
