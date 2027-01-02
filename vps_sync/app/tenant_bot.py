@@ -1257,7 +1257,7 @@ def _process_config(cfg):
             _slice_inr, _max_cnt = _coindcx_variable_multi_order_slice(_var_budget, len(_open_pos_list))
             if _slice_inr < 100.0:
               return {"status": "hold", "signal": sig, "execution_ready": True, "blocks": [f"Variable budget Rs {_var_budget:.0f} fully deployed across {len(_open_pos_list)}/{_max_cnt} orders"]}
-            _alloc_inr = max(650.0, min(float(_var_budget), round(_free_inr * 0.95, 2)))
+            _alloc_inr = max(2350.0, min(float(_var_budget), round(_free_inr * 0.95, 2)))
             if _alloc_inr < 100.0:
               return {"status": "blocked", "signal": sig, "execution_ready": False, "blocks": [f"Free INR ({_free_inr:.2f}) below Rs 100 CoinDCX min"]}
             cfg = dict(cfg)
@@ -1867,7 +1867,7 @@ def run_cycle():
                 for _pk in nvidia_ai_desk.ai_pick_profitable_coins_from_exchange(_ex, max_picks=5):
                     _nr = dict(_base)
                     _nr["symbol"] = _pk["symbol"]
-                    _nr["trade_quote"] = max(6.0, float(_base.get("trade_quote") or 6.0)) if _ex in ("delta", "binance", "mudrex") else max(500.0, float(_base.get("trade_quote") or 500.0))
+                    _nr["trade_quote"] = max(27.0, float(_base.get("trade_quote") or 27.0)) if _ex in ("delta", "binance", "mudrex") else max(2350.0, float(_base.get("trade_quote") or 2350.0))
                     _nr["stop_loss_pct"] = 0.0
                     _nr["take_profit_pct"] = 7.0
                     _nr["profit_target"] = 7.0
