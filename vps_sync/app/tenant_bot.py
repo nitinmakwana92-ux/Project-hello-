@@ -920,7 +920,7 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
     if not protective_exit and action == "BUY":
         # Pure NVIDIA AI Multi-Agent confidence gate (zero technical indicators)
         _conf_v = float(signal_data.get("confidence") or 0.0)
-        _min_c = max(72.0, float(cfg.get("min_confidence") or 72.0))
+        _min_c = max(85.0, float(cfg.get("min_confidence") or 85.0))
         if _conf_v < _min_c:
             reasons.append(f"NVIDIA Multi-Agent confidence {_conf_v:.1f}% < {_min_c:.1f}%")
         # Agent 3: Risk & Self-Learning Memory Guard Agent
@@ -1668,9 +1668,9 @@ def _sweep_all_live_profit_exits(cid=4):
         with auth.db() as c:
             row = c.execute("SELECT COALESCE(NULLIF(take_profit_pct,0), NULLIF(profit_target,0), 5.0) AS tp FROM tenant_bot_configs WHERE customer_id=? ORDER BY updated_at DESC LIMIT 1", (cid,)).fetchone()
             en_ex = [str(r["exchange"]).strip().lower() for r in c.execute("SELECT exchange FROM tenant_exchange_accounts WHERE customer_id=? AND enabled=1", (cid,)).fetchall()]
-        target_pct = max(0.6, min(100.0, float((row["tp"] if row else 10.0) or 10.0)))
+        target_pct = 7.0
     except Exception:
-        target_pct = 10.0
+        target_pct = 7.0
         # MULTI_EXCHANGE_AUTO_PROPAGATE_V1: Ensure Bot 1 runs on EVERY connected exchange API key of the customer
         try:
             _ac_p = _safe_sq3_connect("/opt/trading-server/app/auth.db", timeout=5.0)
@@ -1697,9 +1697,8 @@ def _sweep_all_live_profit_exits(cid=4):
                     continue
                 _d_lev = max(1.0, float(p.get("leverage") or 5.0))
                 pnl_pct = ((((mp - ep) / ep) * 100.0) if sz > 0 else (((ep - mp) / ep) * 100.0)) * _d_lev
-                _hit_exit, _exit_tag = _should_trailing_profit_lock(f'{cid}:{sym}', pnl_pct, target_pct)
-                if not _hit_exit and pnl_pct <= -5.0:
-                    _hit_exit, _exit_tag = True, "STOP_LOSS_3PCT"
+                _hit_exit = bool(pnl_pct >= 7.0)
+                _exit_tag = "ROE_7PCT_PROFIT" if _hit_exit else ""
                 if _hit_exit:
                     close_side = "SELL" if sz > 0 else "BUY"
                     intent = f"AUTOTP-{cid}-DELTA-{sym}-{_ts()}"
@@ -1755,9 +1754,8 @@ def _sweep_all_live_profit_exits(cid=4):
                     continue
                 _c_lev = max(1.0, float(cp.get("leverage") or 5.0))
                 pnl_pct = ((((mp - ep) / ep) * 100.0) if side_up == "BUY" else (((ep - mp) / ep) * 100.0)) * _c_lev
-                _hit_exit, _exit_tag = _should_trailing_profit_lock(f'{cid}:{sym}', pnl_pct, target_pct)
-                if not _hit_exit and pnl_pct <= -5.0:
-                    _hit_exit, _exit_tag = True, "STOP_LOSS_3PCT"
+                _hit_exit = bool(pnl_pct >= 7.0)
+                _exit_tag = "ROE_7PCT_PROFIT" if _hit_exit else ""
                 if _hit_exit:
                     close_side = "sell" if side_up == "BUY" else "buy"
                     intent = f"AUTOTP-{cid}-COINDCX-{sym}-{_ts()}"

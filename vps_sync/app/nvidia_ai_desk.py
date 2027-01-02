@@ -108,7 +108,7 @@ def evaluate_pure_nvidia_multi_agent(exchange: str, symbol: str, price: float, c
             a2 = str(dec.get("agent2_risk") or "REJECT").upper()
             conf = float(dec.get("confidence") or 0.0)
             rsn = str(dec.get("reason") or "")[:240]
-            approved = (act == "BUY" and "BUY" in a1 and "APPROVE" in a2 and conf >= 72.0)
+            approved = (act == "BUY" and "BUY" in a1 and "APPROVE" in a2 and conf >= 85.0 and 1.2 <= float(change_24h or 0.0) <= 13.5)
             res = {
                 "symbol": symbol,
                 "exchange": exchange,
@@ -326,7 +326,7 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
                 sym = str(item.get("symbol") or "").strip().upper()
                 conf = float(item.get("confidence") or 0.0)
                 rsn = str(item.get("reason") or "")[:200]
-                if sym in valid_syms and conf >= 72.0:
+                if sym in valid_syms and conf >= 85.0 and 1.2 <= float(valid_syms[sym]["c24"]) <= 13.5:
                     approved.append({
                         "symbol": sym,
                         "price": valid_syms[sym]["p"],
