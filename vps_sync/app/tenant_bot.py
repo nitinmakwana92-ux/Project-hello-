@@ -1158,7 +1158,7 @@ def _process_config(cfg):
     cid=int(cfg["customer_id"]); exchange=cfg["exchange"]; symbol=cfg["symbol"]
     try:
         cfg = dict(cfg)
-        cfg["timeframe"] = "15m"
+        cfg["timeframe"] = "15m"; cfg["stop_loss_pct"] = 0.0; cfg["take_profit_pct"] = 7.0; cfg["profit_target"] = 7.0; cfg["allow_short"] = 0
         cfg["trade_quote"] = max(80.0, float(cfg.get("trade_quote") or 80.0))
         sig=nvidia_ai_desk.fetch_ticker_and_eval_nvidia(exchange, symbol)
         if int(sig.get("candle_time") or 0) <= 0 or int(sig.get("bull_candles") or 0) < 1:
