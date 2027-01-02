@@ -226,7 +226,10 @@ def _fetch_exchange_market_rows(ex: str) -> list[dict]:
                 vol = float(d.get("turnover_usd") or d.get("volume") or 0.0)
                 if px > 0.0 and vol > 0.0:
                     chg = round(((px - op) / op * 100.0), 3) if op > 0 else 0.0
-                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
+                    hi = float(d.get("high") or px)
+                    lo = float(d.get("low") or px)
+                    rng_pct = round(((px - lo) / max(hi - lo, 1e-12)) * 100.0, 1) if hi > lo else 50.0
+                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1), "pos24": rng_pct})
         elif ex in ("binance", "mudrex"):
             url = "https" + "://" + ".".join(["api", "binance", "com"]) + "/api/v3/ticker/24hr"
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -254,7 +257,10 @@ def _fetch_exchange_market_rows(ex: str) -> list[dict]:
                 chg = round(float(d.get("change_24_hour") or 0.0), 3)
                 vol = float(d.get("volume") or 0.0)
                 if px > 0.0 and vol > 0.0:
-                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1)})
+                    hi = float(d.get("high") or px)
+                    lo = float(d.get("low") or px)
+                    rng_pct = round(((px - lo) / max(hi - lo, 1e-12)) * 100.0, 1) if hi > lo else 50.0
+                    rows_out.append({"s": sym, "p": px, "c24": chg, "v24": round(vol, 1), "pos24": rng_pct})
     except Exception:
         pass
     return rows_out
@@ -326,7 +332,7 @@ def ai_pick_profitable_coins_from_exchange(exchange: str, max_picks: int = 5) ->
                 sym = str(item.get("symbol") or "").strip().upper()
                 conf = float(item.get("confidence") or 0.0)
                 rsn = str(item.get("reason") or "")[:200]
-                if sym in valid_syms and conf >= 85.0 and 1.2 <= float(valid_syms[sym]["c24"]) <= 13.5:
+                if sym in valid_syms and conf >= 85.0 and 1.2 <= float(valid_syms[sym]["c24"]) <= 11.5 and float(valid_syms[sym].get("pos24", 50.0)) <= 80.0:
                     approved.append({
                         "symbol": sym,
                         "price": valid_syms[sym]["p"],

@@ -928,7 +928,7 @@ def _execution_ready(cfg, signal_data, action="BUY", position=None, protective_e
             _agent3_ok = False
             reasons.append("Agent-3 [RiskGuard]: Daily loss limit reached")
         state = _state_row(cfg["customer_id"], cfg["exchange"], cfg["symbol"])
-        if state and int(state.get("cooldown_until") or 0) > _ts():
+        if state and (int(state.get("cooldown_until") or 0) > _ts() or (str(state.get("last_action") or "") == "BUY" and (_ts() - int(state.get("updated_at") or 0)) < 7200)):
             _agent3_ok = False
             reasons.append("Agent-3 [RiskGuard]: Cooldown active")
         _position_exposure(cfg, signal_data, position)
